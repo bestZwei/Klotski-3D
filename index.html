@@ -175,6 +175,16 @@
       font-weight: 700;
       letter-spacing: -0.01em;
       white-space: nowrap;
+      color: inherit;
+      text-decoration: none;
+      transition: opacity 0.15s ease;
+    }
+
+    a.brand-title:hover {
+      opacity: 0.72;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-thickness: 1.5px;
     }
 
     .mode-switch {
@@ -1137,7 +1147,7 @@
               <line x1="12" y1="22.08" x2="12" y2="12"/>
             </svg>
           </span>
-          <span id="app-title-text" class="brand-title">3D 华容道</span>
+          <a id="app-title-text" class="brand-title" href="https://github.com/bestZwei/Klotski-3D" target="_blank" rel="noopener" title="GitHub / bestZwei/Klotski-3D">3D 华容道</a>
         </div>
 
         <div id="mode-switch" class="mode-switch" role="group" aria-label="游戏模式 / Game Mode">
