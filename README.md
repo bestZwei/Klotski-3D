@@ -53,8 +53,9 @@ npm run dev        # 开发服务器
 │   ├── core/               # 纯逻辑核心：类型 / 物理规则 / 求解器 / 生成器 / 关卡
 │   ├── worker/             # Web Worker 封装（求解、生成）
 │   └── legacy/             # 表现层（渲染、输入、音频、i18n、存储 —— 待迁移至 src/ui）
-├── tests/                  # Vitest 单元测试
+├── tests/                  # Vitest 单元测试（含求解器最优性的独立 oracle 交叉验证）
 ├── tools/                  # 压测 / 关卡提取 / e2e 冒烟脚本
+├── docs/ALGORITHMS.md      # 算法原理与"原理→测试"映射
 └── Klotski-3D.html         # 单文件独立版（零依赖直接双击打开；亦是关卡数据源头）
 ```
 
