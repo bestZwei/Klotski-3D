@@ -1,8 +1,8 @@
 // 中英双语国际化词典。由 src/legacy/game.js 拆分而来。
 export const I18N = {
   zh: {
-    docTitle: "3D 华容道",
-    appTitle: "3D 华容道",
+    docTitle: "滑块突围",
+    appTitle: "滑块突围",
     langBtn: "EN",
     ariaLang: "切换为英文",
     ariaModeGroup: "游戏模式选择",
@@ -146,8 +146,8 @@ export const I18N = {
     }
   },
   en: {
-    docTitle: "3D Klotski",
-    appTitle: "3D Klotski",
+    docTitle: "Slider Breakout",
+    appTitle: "Slider Breakout",
     langBtn: "中文",
     ariaLang: "Switch to Chinese",
     ariaModeGroup: "Game Mode Selection",

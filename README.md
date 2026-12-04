@@ -2,9 +2,9 @@
   <img src="public/logo.png" alt="Klotski-3D logo" width="220" />
 </div>
 
-# Klotski-3D · 3D 华容道
+# Klotski-3D · 滑块突围
 
-> 3D 空间滑块解谜游戏：把目标方块移出出口。经典模式 6 向自由滑动，重力模式加入方块下落机制。
+> 经典华容道玩法的立体空间解谜：移动方块，把红色目标方块推出出口。支持经典与重力两种模式，内置教学关和种子随机挑战。
 
 ![CI](https://github.com/bestzwei/Klotski-3D/actions/workflows/ci.yml/badge.svg)
 

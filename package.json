@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "license": "Apache-2.0",
-  "description": "3D Klotski puzzle with classic and gravity modes",
+  "description": "Slider Breakout: 3D sliding block puzzle with classic and gravity modes",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
