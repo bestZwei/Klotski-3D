@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <link rel="icon" href="data:," />
+  <title>3D 华容道 · Low Poly 空间解谜</title>
+  <style>
+    :root {
+      --bg-alabaster: #f4efe6;
+      --bg-warm-stone: #e5ddd0;
+      --panel-bg: rgba(255, 252, 246, 0.90);
+      --panel-bg-solid: #fffcf6;
+      --panel-border: rgba(120, 108, 94, 0.22);
+      --text-ink: #2c2723;
+      --text-sub: #6e655c;
+      --terracotta: #e07a5f;
+      --terracotta-deep: #c85a3e;
+      --sage: #3b8264;
+      --amber: #d97724;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
+      color: var(--text-ink);
+      background-color: var(--bg-alabaster);
+      background-image:
+        radial-gradient(rgba(120, 108, 94, 0.16) 1px, transparent 1px),
+        radial-gradient(circle at 50% 42%, #faf7f0 0%, var(--bg-alabaster) 58%, var(--bg-warm-stone) 100%);
+      background-size: 22px 22px, 100% 100%;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :focus-visible {
+      outline: 2.5px solid var(--terracotta-deep);
+      outline-offset: 2px;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .glass-panel {
+      background: var(--panel-bg-solid);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 10px 28px rgba(45, 36, 28, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    @supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+      .glass-panel {
+        background: var(--panel-bg);
+        backdrop-filter: blur(16px) saturate(145%);
+        -webkit-backdrop-filter: blur(16px) saturate(145%);
+      }
+    }
+
+    /* 顶部流式防重叠 HUD 容器 */
+    #top-hud {
+      position: fixed;
+      top: calc(10px + var(--safe-top));
+      left: calc(10px + var(--safe-left));
+      right: calc(10px + var(--safe-right));
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+    }
+
+    .top-islands-row {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-island {
+      pointer-events: auto;
+      border-radius: 16px;
+      padding: 6px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding-right: 4px;
+    }
+
+    .brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--terracotta);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 5px rgba(224, 122, 95, 0.35);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: rgba(120, 108, 94, 0.11);
+      padding: 3px;
+      border-radius: 999px;
+      gap: 2px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      padding: 3px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-sub);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .mode-btn:hover {
+      color: var(--text-ink);
+    }
+
+    .mode-btn.active {
+      background: #fffcf6;
+      color: var(--text-ink);
+      box-shadow: 0 1px 4px rgba(44, 39, 35, 0.14);
+    }
+
+    .mode-btn.active.gravity-active {
+      color: var(--terracotta-deep);
+    }
+
+    .v-divider {
+      width: 1px;
+      height: 16px;
+      background: rgba(120, 108, 94, 0.22);
+      flex-shrink: 0;
+    }
+
+    .ui-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-ink);
+      background: rgba(255, 255, 255, 0.66);
+      border: 1px solid rgba(120, 108, 94, 0.24);
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .ui-btn:hover:not(:disabled) {
+      background: #ffffff;
+      border-color: rgba(120, 108, 94, 0.45);
+      transform: translateY(-0.5px);
+    }
+
+    .ui-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .ui-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .ui-btn.active {
+      background: var(--text-ink);
+      color: #fffcf6;
+      border-color: var(--text-ink);
+      box-shadow: 0 2px 6px rgba(44, 39, 35, 0.22);
+    }
+
+    .ui-btn.terracotta {
+      background: rgba(224, 122, 95, 0.14);
+      color: var(--terracotta-deep);
+      border-color: rgba(224, 122, 95, 0.38);
+      font-weight: 600;
+    }
+
+    .ui-btn.terracotta:hover:not(:disabled) {
+      background: var(--terracotta);
+      color: #ffffff;
+      border-color: var(--terracotta);
+      box-shadow: 0 4px 12px rgba(224, 122, 95, 0.30);
+    }
+
+    .ui-btn.icon-only {
+      padding: 0 8px;
+    }
+
+    /* 下拉框：胶囊圆角 + 自绘圆形箭头（原生箭头各浏览器差异过大） */
+    .ui-select {
+      height: 30px;
+      padding: 0 30px 0 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-ink);
+      background-color: rgba(255, 255, 255, 0.78);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Ccircle cx='9' cy='9' r='9' fill='%23eee8df'/%3E%3Cpath d='M5.6 7.2 9 10.5l3.4-3.3' fill='none' stroke='%23746a5c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-size: 18px 18px;
+      background-position: right 5px center;
+      border: 1px solid rgba(120, 108, 94, 0.2);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(44, 39, 35, 0.04);
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      /* 按钮版 select-face 必须 overflow:hidden，省略号才会生效 */
+      overflow: hidden;
+      /* 允许在窄屏被压缩：select 的 min-content 是「最长选项」宽度，
+         若不显式置 0，max-width 会被 min-width:auto 顶掉，导致整条 HUD 横向溢出 */
+      min-width: 0;
+      flex: 0 1 auto;
+      transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+    }
+
+    .ui-select:hover:not(:disabled) {
+      background-color: #ffffff;
+      border-color: rgba(120, 108, 94, 0.4);
+      transform: translateY(-0.5px);
+      box-shadow: inset 0 1px 0 #ffffff, 0 3px 8px rgba(44, 39, 35, 0.08);
+    }
+
+    .ui-select:focus-visible {
+      background-color: #ffffff;
+      border-color: var(--terracotta);
+      box-shadow: 0 0 0 3px rgba(224, 122, 95, 0.18), 0 2px 6px rgba(44, 39, 35, 0.08);
+    }
+
+    .ui-select option {
+      background: #fffcf6;
+      color: var(--text-ink);
+      font-weight: 500;
+      padding: 6px 8px;
+    }
+
+    .ui-select option:checked {
+      background: rgba(224, 122, 95, 0.16);
+      color: var(--terracotta-deep);
+    }
+
+    /* 自绘下拉：原生 select 只保留数据与 change 事件，视觉层由 face + menu 承担。
+       系统弹出层由操作系统渲染，圆角/圆头高亮无法用 CSS 修改，因此必须自绘。 */
+    .select-shell {
+      position: relative;
+      display: inline-flex;
+      min-width: 0;
+      flex: 0 1 auto;
+    }
+
+    .select-face {
+      width: 100%;
+      text-align: left;
+    }
+
+    .native-select {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .select-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      z-index: 45;
+      display: none;
+      min-width: max(100%, 190px);
+      max-width: min(340px, calc(100vw - 24px));
+      max-height: min(320px, 56vh);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 5px;
+      border-radius: 16px;
+      box-shadow: 0 14px 34px rgba(44, 39, 35, 0.18);
+    }
+
+    .select-shell.open .select-menu {
+      display: block;
+    }
+
+    /* 展开时抬升所属控制岛，避免菜单被同级的统计岛与状态条盖住 */
+    .hud-island.menu-open {
+      position: relative;
+      z-index: 5;
+    }
+
+    #difficulty-shell .select-menu {
+      left: auto;
+      right: 0;
+      min-width: 120px;
+    }
+
+    .select-option {
+      display: block;
+      width: 100%;
+      border: 0;
+      border-radius: 10px;
+      padding: 7px 10px;
+      background: transparent;
+      color: var(--text-ink);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+
+    .select-option:hover,
+    .select-option:focus-visible {
+      background: rgba(224, 122, 95, 0.12);
+      color: var(--terracotta-deep);
+      outline: none;
+    }
+
+    .select-option.selected {
+      background: rgba(224, 122, 95, 0.18);
+      color: var(--terracotta-deep);
+      font-weight: 700;
+    }
+
+    #level-shell {
+      max-width: 225px;
+    }
+
+    .seed-input {
+      width: 78px;
+      height: 30px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: var(--text-ink);
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(120, 108, 94, 0.24);
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+      font-variant-numeric: tabular-nums;
+      transition: all 0.15s ease;
+    }
+
+    .seed-input:focus {
+      background: #ffffff;
+      border-color: var(--terracotta);
+      box-shadow: 0 0 0 2.5px rgba(224, 122, 95, 0.18);
+    }
+
+    .stats-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .stat-chip {
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: rgba(120, 108, 94, 0.10);
+      color: var(--text-sub);
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
+
+    .stat-chip b {
+      color: var(--text-ink);
+      font-size: 13px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-left: 3px;
+    }
+
+    /* 动态状态提示胶囊（无截断，自动换行） */
+    #status-toast {
+      pointer-events: none;
+      border-radius: 999px;
+      padding: 5px 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      max-width: min(94vw, 780px);
+      transition: all 0.2s ease;
+    }
+
+    #status-toast.warn {
+      border-color: rgba(217, 119, 36, 0.55);
+      background: rgba(255, 249, 240, 0.96);
+    }
+
+    #status-toast.tutorial {
+      border-color: rgba(59, 130, 100, 0.45);
+      background: rgba(246, 253, 249, 0.96);
+    }
+
+    .mode-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(120, 108, 94, 0.15);
+      color: var(--text-sub);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .mode-pill.gravity {
+      background: rgba(224, 122, 95, 0.16);
+      color: var(--terracotta-deep);
+    }
+
+    #status-text {
+      color: var(--text-ink);
+      line-height: 1.38;
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .help-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      font-size: 12px;
+      color: var(--text-sub);
+    }
+
+    .help-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 0;
+      line-height: 1.4;
+    }
+
+    .help-list li + li {
+      border-top: 1px dashed rgba(120, 108, 94, 0.16);
+    }
+
+    .help-list li > span:first-child {
+      min-width: 0;
+    }
+
+    .kbd-tag {
+      flex-shrink: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: #ffffff;
+      color: var(--text-ink);
+      border: 1px solid rgba(120, 108, 94, 0.28);
+      box-shadow: 0 1px 0 rgba(120, 108, 94, 0.2);
+      white-space: nowrap;
+    }
+
+    /* 统一设置面板：手机底部弹层 / 桌面右侧抽屉，共用同一份 DOM */
+    #settings-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(48, 40, 32, 0.32);
+    }
+
+    #settings-backdrop.hidden,
+    #settings-panel.hidden {
+      display: none;
+    }
+
+    #settings-panel {
+      position: fixed;
+      z-index: 41;
+      display: flex;
+      flex-direction: column;
+      border-radius: 18px;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .settings-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px 10px;
+      border-bottom: 0.5px solid rgba(120, 108, 94, 0.22);
+      flex-shrink: 0;
+    }
+
+    .settings-head h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .settings-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 4px 14px 16px;
+    }
+
+    .settings-section {
+      padding: 10px 0 12px;
+      border-bottom: 0.5px solid rgba(120, 108, 94, 0.18);
+    }
+
+    .settings-section:last-child {
+      border-bottom: 0;
+    }
+
+    .settings-section h3 {
+      margin: 0 0 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-sub);
+      letter-spacing: 0.04em;
+    }
+
+    .settings-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 32px;
+    }
+
+    .settings-row-wrap {
+      flex-wrap: wrap;
+    }
+
+    .settings-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+      white-space: nowrap;
+      margin-right: 2px;
+    }
+
+    .settings-badge {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--terracotta);
+      border: 1px solid #fffcf6;
+    }
+
+    .settings-trigger {
+      position: relative;
+    }
+
+    .dock-btn {
+      height: 27px;
+      padding: 0 8px;
+      font-size: 11.5px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 72px;
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(120, 108, 94, 0.24);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--terracotta);
+      border: 2px solid #fffcf6;
+      box-shadow: 0 2px 5px rgba(44, 39, 35, 0.25);
+      cursor: grab;
+    }
+
+    input[type="range"]::-moz-range-track {
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(120, 108, 94, 0.24);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--terracotta);
+      border: 2px solid #fffcf6;
+      box-shadow: 0 2px 5px rgba(44, 39, 35, 0.25);
+      cursor: grab;
+    }
+
+    /* 通关结算弹窗 */
+    #win-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(44, 39, 35, 0.38);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    #win-modal.open {
+      display: flex;
+    }
+
+    @keyframes modalPop {
+      from { opacity: 0; transform: scale(0.92) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .modal-card {
+      animation: modalPop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.1) forwards;
+      background: var(--panel-bg-solid);
+      border: 1px solid rgba(120, 108, 94, 0.25);
+      border-radius: 24px;
+      padding: 26px 24px;
+      max-width: 380px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 24px 48px rgba(34, 26, 20, 0.22);
+    }
+
+    .win-stars {
+      font-size: 26px;
+      letter-spacing: 0.35em;
+      color: #d99b26;
+      margin-bottom: 4px;
+    }
+
+    .win-title {
+      margin: 0 0 6px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--terracotta-deep);
+    }
+
+    .win-desc {
+      margin: 0 0 16px;
+      font-size: 12.5px;
+      color: var(--text-sub);
+      line-height: 1.5;
+    }
+
+    .win-seed-row {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      font-size: 12px;
+      color: var(--text-sub);
+    }
+
+    .win-seed-row.visible {
+      display: flex;
+    }
+
+    .win-seed-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      color: var(--text-ink);
+      background: rgba(120, 108, 94, 0.12);
+      padding: 3px 8px;
+      border-radius: 6px;
+      letter-spacing: 1px;
+    }
+
+    .win-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: rgba(120, 108, 94, 0.09);
+      border: 1px solid rgba(120, 108, 94, 0.14);
+      border-radius: 16px;
+      padding: 12px 8px;
+      margin-bottom: 18px;
+    }
+
+    .win-metrics span {
+      display: block;
+      font-size: 11px;
+      color: var(--text-sub);
+      margin-bottom: 2px;
+    }
+
+    .win-metrics b {
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .win-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .win-btn-replay {
+      height: 38px;
+      padding: 0 16px;
+      font-size: 13px;
+    }
+
+    .win-btn-next {
+      height: 38px;
+      padding: 0 20px;
+      border-radius: 11px;
+      border: none;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #ffffff;
+      background: linear-gradient(135deg, #e07a5f, #c85a3e);
+      box-shadow: 0 4px 12px rgba(224, 122, 95, 0.34);
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+
+    .win-btn-next:hover {
+      filter: brightness(1.06);
+    }
+
+    /* 离线 / WebGL 异常降级横幅 */
+    #fallback-banner {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(244, 239, 230, 0.95);
+    }
+
+    #fallback-banner.visible {
+      display: flex;
+    }
+
+    .fallback-card {
+      max-width: 400px;
+      width: 100%;
+      padding: 24px;
+      border-radius: 20px;
+      text-align: center;
+    }
+
+    @media (max-width: 980px) {
+      .top-islands-row {
+        justify-content: center;
+      }
+      .hud-island {
+        justify-content: center;
+      }
+    }
+
+    /* 桌面：设置面板作为右侧抽屉 */
+    @media (min-width: 641px) {
+      #settings-panel {
+        top: calc(12px + var(--safe-top));
+        right: calc(12px + var(--safe-right));
+        bottom: calc(12px + var(--safe-bottom));
+        width: min(360px, calc(100vw - 24px));
+      }
+    }
+
+    /* 手机：设置面板作为底部弹层 */
+    @media (max-width: 640px) {
+      #settings-panel {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 72dvh;
+        border-radius: 18px 18px 0 0;
+      }
+    }
+
+    @media (max-width: 640px) {
+      #top-hud {
+        top: calc(6px + var(--safe-top));
+        left: calc(6px + var(--safe-left));
+        right: calc(6px + var(--safe-right));
+        gap: 5px;
+      }
+      .hud-island {
+        padding: 5px 8px;
+        gap: 5px;
+        border-radius: 13px;
+      }
+      .brand-title {
+        display: none;
+      }
+      .v-divider {
+        display: none;
+      }
+      .ui-btn {
+        height: 28px;
+        padding: 0 7px;
+        font-size: 11.5px;
+      }
+      .ui-select {
+        height: 28px;
+        padding: 0 26px 0 9px;
+        font-size: 11.5px;
+        background-position: right 4px center;
+      }
+      .seed-input {
+        height: 28px;
+        width: 72px;
+        font-size: 16px;
+        transform: scale(0.84);
+        transform-origin: center;
+        margin: 0 -4px;
+      }
+      #level-shell {
+        max-width: 160px;
+      }
+      .stat-chip {
+        padding: 3px 6px;
+        font-size: 11px;
+      }
+      .stat-chip b {
+        font-size: 12px;
+      }
+      #status-toast {
+        padding: 4px 10px;
+        font-size: 11px;
+        border-radius: 12px;
+      }
+      .dock-btn {
+        height: 26px;
+        padding: 0 6px;
+        font-size: 11px;
+      }
+      input[type="range"] {
+        width: 56px;
+      }
+
+      /* 移动端顶栏压缩，状态条单行 */
+      .top-islands-row {
+        gap: 5px;
+      }
+      .hud-island {
+        gap: 4px;
+        padding: 4px 7px;
+      }
+      #level-shell {
+        max-width: 150px;
+      }
+      .ui-btn {
+        height: 26px;
+        padding: 0 8px;
+      }
+      .ui-select {
+        height: 26px;
+        padding: 0 24px 0 8px;
+        background-position: right 3px center;
+      }
+      .select-menu {
+        max-height: min(260px, 48vh);
+      }
+      .mode-btn {
+        padding: 2px 8px;
+        font-size: 11px;
+      }
+      .stats-group {
+        gap: 4px;
+      }
+      .stat-chip {
+        padding: 2px 6px;
+        font-size: 10.5px;
+      }
+      .stat-chip b {
+        font-size: 11.5px;
+        margin-left: 2px;
+      }
+      #status-toast {
+        padding: 3px 8px;
+        gap: 6px;
+        font-size: 10.5px;
+      }
+      #status-text {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .mode-pill {
+        padding: 2px 6px;
+        font-size: 10px;
+      }
+      #settings-body {
+        padding: 4px 12px 14px;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .btn-label-hide-xs {
+        display: none;
+      }
+      #level-shell {
+        max-width: 130px;
+      }
+      #chip-best {
+        display: none;
+      }
+      /* 窄屏下标签隐藏会让滑杆失去语义，保留文字、压缩字距与间距即可 */
+      .dock-label {
+        font-size: 11px;
+        margin-right: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Three.js 3D 渲染画布容器 -->
+  <div id="canvas-container"></div>
+
+  <!-- 顶部流式悬浮双岛控制栏 -->
+  <header id="top-hud">
+    <div class="top-islands-row">
+      <!-- 左侧控制岛：品牌、语言切换、模式切换、关卡列表、随机种子生成器 -->
+      <div class="hud-island glass-panel">
+        <div class="brand-badge">
+          <span class="brand-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+              <line x1="12" y1="22.08" x2="12" y2="12"/>
+            </svg>
+          </span>
+          <span id="app-title-text" class="brand-title">3D 华容道</span>
+        </div>
+
+        <div id="mode-switch" class="mode-switch" role="group" aria-label="游戏模式 / Game Mode">
+          <button type="button" id="btn-mode-classic" data-mode="classic" class="mode-btn active">经典模式</button>
+          <button type="button" id="btn-mode-gravity" data-mode="gravity" class="mode-btn">重力模式</button>
+        </div>
+
+        <button type="button" id="btn-settings" class="ui-btn icon-only settings-trigger" aria-expanded="false" aria-controls="settings-panel" aria-label="设置 / Settings">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.03A1.7 1.7 0 0 0 20.96 10H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15z"/>
+          </svg>
+          <span id="settings-badge" class="settings-badge" hidden></span>
+        </button>
+      </div>
+
+      <!-- 右侧统计与操作岛 -->
+      <div class="hud-island glass-panel">
+        <div class="stats-group">
+          <span class="stat-chip"><span id="lbl-moves">步数</span><b id="stat-moves">0</b></span>
+          <span class="stat-chip"><span id="lbl-par">最优</span><b id="stat-par">--</b></span>
+          <span class="stat-chip" id="chip-best"><span id="lbl-best">记录</span><b id="stat-best">--</b></span>
+          <span class="stat-chip"><span id="lbl-time">用时</span><b id="stat-timer">00:00</b></span>
+        </div>
+
+        <div class="v-divider"></div>
+
+        <button type="button" id="btn-undo" class="ui-btn" disabled aria-label="撤销 / Undo">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+          <span id="txt-undo" class="btn-label-hide-xs">撤销</span>
+        </button>
+        <button type="button" id="btn-hint" class="ui-btn" aria-label="提示 / Hint">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a7 7 0 0 1 4 12.75V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.25A7 7 0 0 1 12 2z"/><path d="M9 21h6"/></svg>
+          <span id="txt-hint" class="btn-label-hide-xs">提示</span>
+        </button>
+        <button type="button" id="btn-reset" class="ui-btn" aria-label="重置 / Reset">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span id="txt-reset" class="btn-label-hide-xs">重置</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 流式动态状态提示胶囊（无截断，自动换行） -->
+    <div id="status-toast" class="glass-panel" role="status" aria-live="polite">
+      <span id="mode-pill" class="mode-pill">6 向自由</span>
+      <span id="status-text">拖动方块到落点，或点击绿色虚影；一次滑动计 1 步。把赤陶核心移出金色出口。</span>
+    </div>
+  </header>
+
+  <!-- 统一设置面板：手机为底部弹层，桌面为右侧抽屉 -->
+  <div id="settings-backdrop" class="settings-backdrop hidden"></div>
+  <aside id="settings-panel" class="settings-panel glass-panel hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="settings-head">
+      <h2 id="settings-title">设置</h2>
+      <button type="button" id="btn-close-settings" class="ui-btn icon-only" aria-label="关闭设置 / Close Settings">✕</button>
+    </div>
+
+    <div id="settings-body" class="settings-body">
+      <section class="settings-section" id="sec-level">
+        <h3 id="sec-level-title">关卡</h3>
+        <div class="settings-row">
+          <div class="select-shell" id="level-shell">
+            <button type="button" id="level-face" class="select-face ui-select" aria-haspopup="listbox" aria-expanded="false" aria-label="选择关卡 / Select Level"></button>
+            <div id="level-menu" class="select-menu glass-panel" role="listbox" aria-hidden="true"></div>
+            <select id="level-select" class="native-select" tabindex="-1" aria-hidden="true"></select>
+          </div>
+          <div class="select-shell" id="difficulty-shell">
+            <button type="button" id="difficulty-face" class="select-face ui-select" aria-haspopup="listbox" aria-expanded="false" aria-label="随机难度 / Random Difficulty"></button>
+            <div id="difficulty-menu" class="select-menu glass-panel" role="listbox" aria-hidden="true"></div>
+            <select id="difficulty-select" class="native-select" tabindex="-1" aria-hidden="true">
+              <option value="easy">简单</option>
+              <option value="medium" selected>中等</option>
+              <option value="hard">困难</option>
+            </select>
+          </div>
+        </div>
+        <div class="settings-row">
+          <input id="seed-input" type="text" maxlength="6" placeholder="6位种子" class="seed-input" aria-label="6位种子码 / 6-character Seed" />
+          <button type="button" id="btn-copy-seed" class="ui-btn icon-only" style="display:none;" aria-label="复制种子 / Copy Seed">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+          </button>
+          <button type="button" id="btn-random" class="ui-btn terracotta" aria-label="随机新局 / Random Puzzle">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/>
+            </svg>
+            <span id="txt-random">随机新局</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="settings-section" id="sec-view">
+        <h3 id="sec-view-title">视图</h3>
+        <div class="settings-row settings-row-wrap" id="camera-presets">
+          <span id="lbl-view" class="settings-label">视角</span>
+          <button type="button" data-view="iso" class="ui-btn dock-btn active">等轴</button>
+          <button type="button" data-view="front" class="ui-btn dock-btn">正视</button>
+          <button type="button" data-view="side" class="ui-btn dock-btn">侧视</button>
+          <button type="button" data-view="top" class="ui-btn dock-btn">俯视</button>
+          <button type="button" data-view="bottom" class="ui-btn dock-btn">仰视</button>
+        </div>
+        <div class="settings-row">
+          <span id="lbl-explode" class="settings-label">拆解</span>
+          <input id="explode-slider" type="range" min="0" max="1" step="0.01" value="0" aria-label="爆炸拆解视图 / Exploded View" />
+          <button type="button" id="btn-explode-reset" class="ui-btn dock-btn icon-only" disabled aria-label="复位拆解 / Reset Exploded View">↺</button>
+        </div>
+        <div class="settings-row settings-row-wrap">
+          <span class="settings-label" id="lbl-layer">分层</span>
+          <div id="layer-slicer" class="settings-row-wrap"></div>
+        </div>
+        <div class="settings-row">
+          <button type="button" id="btn-xray" class="ui-btn dock-btn" aria-label="透视模式 / X-Ray View">透视模式</button>
+        </div>
+      </section>
+
+      <section class="settings-section" id="sec-prefs">
+        <h3 id="sec-prefs-title">偏好</h3>
+        <div class="settings-row settings-row-wrap">
+          <button type="button" id="btn-lang" class="ui-btn">EN</button>
+          <button type="button" id="btn-sound" class="ui-btn icon-only" aria-label="声音开关 / Toggle Sound">
+            <svg id="icon-sound-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <svg id="icon-sound-off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <section class="settings-section" id="sec-help">
+        <h3 id="help-title">操作与快捷键</h3>
+        <ul id="help-list" class="help-list"></ul>
+      </section>
+    </div>
+  </aside>
+
+  <!-- 通关结算弹窗 -->
+  <div id="win-modal" role="dialog" aria-modal="true" aria-labelledby="win-title">
+    <div class="modal-card">
+      <div id="win-stars" class="win-stars">★★★</div>
+      <h2 id="win-title" class="win-title">赤陶核心脱困！</h2>
+      <p id="win-desc" class="win-desc">赤陶核心已穿过金色出口。</p>
+
+      <div id="win-seed-row" class="win-seed-row">
+        <span id="win-seed-label">本局种子</span>
+        <span id="win-seed-code" class="win-seed-code">------</span>
+        <button type="button" id="btn-win-copy-seed" class="ui-btn" style="height:26px;font-size:11px;">复制种子</button>
+      </div>
+
+      <div class="win-metrics">
+        <div>
+          <span id="win-lbl-moves">步数</span>
+          <b id="win-moves">0</b>
+        </div>
+        <div>
+          <span id="win-lbl-par">最优</span>
+          <b id="win-par">--</b>
+        </div>
+        <div>
+          <span id="win-lbl-time">用时</span>
+          <b id="win-time">00:00</b>
+        </div>
+      </div>
+
+      <div class="win-actions">
+        <button type="button" id="btn-replay" class="ui-btn win-btn-replay">再来一局</button>
+        <button type="button" id="btn-next-level" class="win-btn-next">下一关</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 离线 / WebGL 加载失败降级提示横幅 -->
+  <div id="fallback-banner">
+    <div class="fallback-card glass-panel">
+      <h2 id="fb-title" style="margin:0 0 8px;font-size:18px;color:var(--terracotta-deep);">3D 渲染引擎加载受阻</h2>
+      <p id="fb-desc" style="margin:0 0 16px;font-size:13px;color:var(--text-sub);line-height:1.55;">
+        未能加载 Three.js 图形库或当前浏览器不支持 WebGL。请检查网络连接后重新加载页面。
+      </p>
+      <button type="button" id="btn-reload-page" class="win-btn-next">重新加载 / Reload</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
