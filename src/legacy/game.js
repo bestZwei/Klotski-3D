@@ -684,6 +684,11 @@ const THREE = { ...ThreeModule, OrbitControls };
         document.getElementById("btn-reset").setAttribute("aria-label", dict.ariaReset);
         document.getElementById("txt-reset").textContent = dict.reset;
         document.getElementById("btn-sound").setAttribute("aria-label", dict.ariaSound);
+        const btnTheme = document.getElementById("btn-theme");
+        btnTheme.setAttribute("aria-label", dict.ariaTheme);
+        btnTheme.textContent = theme === "dark" ? dict.themeLight : dict.themeDark;
+        document.getElementById("sec-about-title").textContent = dict.secAbout;
+        document.getElementById("about-link").textContent = dict.aboutSource;
 
         document.getElementById("settings-title").textContent = dict.settings;
         document.getElementById("btn-settings").setAttribute("aria-label", dict.ariaSettings);
@@ -1928,6 +1933,23 @@ const THREE = { ...ThreeModule, OrbitControls };
         document.getElementById("icon-sound-on").style.display = audio.muted ? "none" : "block";
         document.getElementById("icon-sound-off").style.display = audio.muted ? "block" : "none";
       }
+
+      // 主题：深浅切换只涉及 CSS 变量（棋盘 canvas 透明），持久化到本地存储
+      let theme = safeGet(`${STORAGE_KEY_PREFIX}theme`) === "dark" ? "dark" : "light";
+
+      function applyTheme(mode) {
+        theme = mode === "dark" ? "dark" : "light";
+        document.documentElement.dataset.theme = theme;
+        safeSet(`${STORAGE_KEY_PREFIX}theme`, theme);
+        const btnTheme = document.getElementById("btn-theme");
+        btnTheme.textContent = theme === "dark" ? t().themeLight : t().themeDark;
+        needsRender = true;
+      }
+      applyTheme(theme);
+
+      document.getElementById("btn-theme").addEventListener("click", () => {
+        applyTheme(theme === "dark" ? "light" : "dark");
+      });
 
       document.getElementById("btn-sound").addEventListener("click", () => {
         audio.muted = !audio.muted;

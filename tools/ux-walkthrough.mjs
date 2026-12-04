@@ -39,6 +39,16 @@ await d.waitForTimeout(2000);
 await d.click("#btn-settings");
 await d.waitForTimeout(400);
 await d.screenshot({ path: "walk-d1-settings.png" }); // 桌面右侧抽屉（棋盘避让）
+await d.click("#btn-theme");
+await d.waitForTimeout(300);
+await d.screenshot({ path: "walk-d1b-dark-settings.png" }); // 深色主题 + 抽屉
+await d.click("#btn-close-settings");
+await d.waitForTimeout(400);
+await d.screenshot({ path: "walk-d1c-dark-game.png" }); // 深色主题棋盘
+await d.click("#btn-settings");
+await d.waitForTimeout(300);
+await d.click("#btn-theme"); // 切回浅色，保证后续截图状态一致
+await d.waitForTimeout(200);
 await d.click("#btn-close-settings");
 await d.waitForTimeout(300);
 await d.click("#btn-hint");

@@ -22,6 +22,42 @@
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --safe-left: env(safe-area-inset-left, 0px);
       --safe-right: env(safe-area-inset-right, 0px);
+      /* 可控表面色：深色主题只覆盖这些变量与背景渐变 */
+      --surface: #ffffff;
+      --surface-soft: rgba(255, 255, 255, 0.66);
+      --surface-select: rgba(255, 255, 255, 0.78);
+      --surface-warm: #fffcf6;
+      --on-accent: #ffffff;
+      --inset-highlight: rgba(255, 255, 255, 0.9);
+      --track: rgba(120, 108, 94, 0.24);
+    }
+
+    /* 深色主题：棋盘为透明 canvas，纯 CSS 换肤即可生效 */
+    [data-theme="dark"] {
+      --bg-alabaster: #16130f;
+      --bg-warm-stone: #221d18;
+      --panel-bg: rgba(28, 24, 20, 0.92);
+      --panel-bg-solid: #201c18;
+      --panel-border: rgba(216, 200, 178, 0.16);
+      --text-ink: #ece4d8;
+      --text-sub: #a3968a;
+      --terracotta: #e8917a;
+      --terracotta-deep: #f2ab97;
+      --sage: #6cb595;
+      --amber: #eda04a;
+      --surface: #2a241f;
+      --surface-soft: rgba(42, 36, 31, 0.66);
+      --surface-select: rgba(42, 36, 31, 0.78);
+      --surface-warm: #2e2823;
+      --on-accent: #201a15;
+      --inset-highlight: rgba(255, 255, 255, 0.05);
+      --track: rgba(216, 200, 178, 0.22);
+    }
+
+    [data-theme="dark"] body {
+      background-image:
+        radial-gradient(rgba(216, 200, 178, 0.1) 1px, transparent 1px),
+        radial-gradient(circle at 50% 42%, #262019 0%, #16130f 58%, #100d0a 100%);
     }
 
     *, *::before, *::after {
@@ -68,7 +104,7 @@
     .glass-panel {
       background: var(--panel-bg-solid);
       border: 1px solid var(--panel-border);
-      box-shadow: 0 10px 28px rgba(45, 36, 28, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      box-shadow: 0 10px 28px rgba(45, 36, 28, 0.08), inset 0 1px 0 var(--inset-highlight);
     }
 
     @supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
@@ -126,7 +162,7 @@
       height: 24px;
       border-radius: 7px;
       background: var(--terracotta);
-      color: #ffffff;
+      color: var(--on-accent);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -167,7 +203,7 @@
     }
 
     .mode-btn.active {
-      background: #fffcf6;
+      background: var(--surface-warm);
       color: var(--text-ink);
       box-shadow: 0 1px 4px rgba(44, 39, 35, 0.14);
     }
@@ -194,7 +230,7 @@
       font-size: 12px;
       font-weight: 500;
       color: var(--text-ink);
-      background: rgba(255, 255, 255, 0.66);
+      background: var(--surface-soft);
       border: 1px solid rgba(120, 108, 94, 0.24);
       transition: all 0.15s ease;
       white-space: nowrap;
@@ -202,7 +238,7 @@
     }
 
     .ui-btn:hover:not(:disabled) {
-      background: #ffffff;
+      background: var(--surface);
       border-color: rgba(120, 108, 94, 0.45);
       transform: translateY(-0.5px);
     }
@@ -218,7 +254,7 @@
 
     .ui-btn.active {
       background: var(--text-ink);
-      color: #fffcf6;
+      color: var(--on-accent);
       border-color: var(--text-ink);
       box-shadow: 0 2px 6px rgba(44, 39, 35, 0.22);
     }
@@ -232,7 +268,7 @@
 
     .ui-btn.terracotta:hover:not(:disabled) {
       background: var(--terracotta);
-      color: #ffffff;
+      color: var(--on-accent);
       border-color: var(--terracotta);
       box-shadow: 0 4px 12px rgba(224, 122, 95, 0.30);
     }
@@ -249,13 +285,13 @@
       font-size: 12px;
       font-weight: 500;
       color: var(--text-ink);
-      background-color: rgba(255, 255, 255, 0.78);
+      background-color: var(--surface-select);
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Ccircle cx='9' cy='9' r='9' fill='%23eee8df'/%3E%3Cpath d='M5.6 7.2 9 10.5l3.4-3.3' fill='none' stroke='%23746a5c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
       background-repeat: no-repeat;
       background-size: 18px 18px;
       background-position: right 5px center;
       border: 1px solid rgba(120, 108, 94, 0.2);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(44, 39, 35, 0.04);
+      box-shadow: inset 0 1px 0 var(--inset-highlight), 0 1px 2px rgba(44, 39, 35, 0.04);
       outline: none;
       cursor: pointer;
       appearance: none;
@@ -273,20 +309,20 @@
     }
 
     .ui-select:hover:not(:disabled) {
-      background-color: #ffffff;
+      background-color: var(--surface);
       border-color: rgba(120, 108, 94, 0.4);
       transform: translateY(-0.5px);
-      box-shadow: inset 0 1px 0 #ffffff, 0 3px 8px rgba(44, 39, 35, 0.08);
+      box-shadow: inset 0 1px 0 var(--inset-highlight), 0 3px 8px rgba(44, 39, 35, 0.08);
     }
 
     .ui-select:focus-visible {
-      background-color: #ffffff;
+      background-color: var(--surface);
       border-color: var(--terracotta);
       box-shadow: 0 0 0 3px rgba(224, 122, 95, 0.18), 0 2px 6px rgba(44, 39, 35, 0.08);
     }
 
     .ui-select option {
-      background: #fffcf6;
+      background: var(--surface-warm);
       color: var(--text-ink);
       font-weight: 500;
       padding: 6px 8px;
@@ -398,7 +434,7 @@
       letter-spacing: 0.6px;
       text-transform: uppercase;
       color: var(--text-ink);
-      background: rgba(255, 255, 255, 0.72);
+      background: var(--surface-select);
       border: 1px solid rgba(120, 108, 94, 0.24);
       outline: none;
       user-select: text;
@@ -408,7 +444,7 @@
     }
 
     .seed-input:focus {
-      background: #ffffff;
+      background: var(--surface);
       border-color: var(--terracotta);
       box-shadow: 0 0 0 2.5px rgba(224, 122, 95, 0.18);
     }
@@ -529,7 +565,7 @@
       font-weight: 600;
       padding: 2px 6px;
       border-radius: 5px;
-      background: #ffffff;
+      background: var(--surface);
       color: var(--text-ink);
       border: 1px solid rgba(120, 108, 94, 0.28);
       box-shadow: 0 1px 0 rgba(120, 108, 94, 0.2);
@@ -628,7 +664,7 @@
       height: 7px;
       border-radius: 50%;
       background: var(--terracotta);
-      border: 1px solid #fffcf6;
+      border: 1px solid var(--surface-warm);
     }
 
     .settings-trigger {
@@ -681,7 +717,7 @@
       transition: background-color 0.15s ease, box-shadow 0.15s ease;
     }
     .toggle-btn.active {
-      background: #fffcf6;
+      background: var(--surface-warm);
       color: var(--terracotta-deep);
       border-color: rgba(224, 122, 95, 0.45);
       box-shadow: 0 2px 6px rgba(224, 122, 95, 0.16);
@@ -690,6 +726,27 @@
       background: var(--terracotta);
       box-shadow: 0 0 0 3px rgba(224, 122, 95, 0.18);
     }
+
+    /* 分区节奏：分隔线 + 统一间距 */
+    .settings-section + .settings-section {
+      margin-top: 15px;
+      padding-top: 14px;
+      border-top: 1px solid var(--panel-border);
+    }
+
+    .about-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-sub);
+    }
+    .about-row a {
+      color: var(--terracotta-deep);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .about-row a:hover { text-decoration: underline; }
 
     #sec-level .settings-row .seed-input {
       flex: 1 1 auto;
@@ -705,7 +762,7 @@
       width: 72px;
       height: 5px;
       border-radius: 99px;
-      background: rgba(120, 108, 94, 0.24);
+      background: var(--track);
       outline: none;
       cursor: pointer;
     }
@@ -717,7 +774,7 @@
       height: 14px;
       border-radius: 50%;
       background: var(--terracotta);
-      border: 2px solid #fffcf6;
+      border: 2px solid var(--surface-warm);
       box-shadow: 0 2px 5px rgba(44, 39, 35, 0.25);
       cursor: grab;
     }
@@ -725,7 +782,7 @@
     input[type="range"]::-moz-range-track {
       height: 5px;
       border-radius: 99px;
-      background: rgba(120, 108, 94, 0.24);
+      background: var(--track);
     }
 
     input[type="range"]::-moz-range-thumb {
@@ -733,7 +790,7 @@
       height: 14px;
       border-radius: 50%;
       background: var(--terracotta);
-      border: 2px solid #fffcf6;
+      border: 2px solid var(--surface-warm);
       box-shadow: 0 2px 5px rgba(44, 39, 35, 0.25);
       cursor: grab;
     }
@@ -862,7 +919,7 @@
       border: none;
       font-size: 13.5px;
       font-weight: 600;
-      color: #ffffff;
+      color: var(--on-accent);
       background: linear-gradient(135deg, #e07a5f, #c85a3e);
       box-shadow: 0 4px 12px rgba(224, 122, 95, 0.34);
       cursor: pointer;
@@ -1209,12 +1266,21 @@
             <svg id="icon-sound-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
             <svg id="icon-sound-off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
           </button>
+          <button type="button" id="btn-theme" class="ui-btn" aria-label="切换深浅主题 / Toggle Theme">深色模式</button>
         </div>
       </section>
 
       <section class="settings-section" id="sec-help">
         <h3 id="help-title">操作与快捷键</h3>
         <ul id="help-list" class="help-list"></ul>
+      </section>
+
+      <section class="settings-section" id="sec-about">
+        <h3 id="sec-about-title">关于</h3>
+        <div class="about-row">
+          <span id="about-version">Klotski-3D v1.0</span>
+          <a href="https://github.com/bestZwei/Klotski-3D" target="_blank" rel="noopener" id="about-link">GitHub</a>
+        </div>
       </section>
     </div>
   </aside>
