@@ -25,13 +25,13 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
-        # 用 npm install 而非 npm ci：lockfile 在 Windows 上生成时缺少 Linux/macOS
-        # 原生可选依赖的解析块（npm/cli#4828），npm ci 会缺 esbuild/rollup 平台二进制
-        run: npm install
+        # Windows 生成的 lockfile 缺少 Linux 原生可选依赖的解析块（npm/cli#4828），
+        # 且 npm ci / npm install 都不会补齐 → 在 Linux 上删除后全新解析
+        run: rm -f package-lock.json && npm install
 
       - name: Build (base = repo name for project pages)
         run: npx vite build --base "/${{ github.event.repository.name }}/"
