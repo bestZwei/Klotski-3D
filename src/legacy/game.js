@@ -686,6 +686,7 @@ const THREE = { ...ThreeModule, OrbitControls };
 
         const seedInp = document.getElementById("seed-input");
         seedInp.placeholder = dict.seedPlaceholder;
+        seedInp.placeholder = dict.seedPlaceholder;
         seedInp.setAttribute("aria-label", dict.ariaSeedInput);
         document.getElementById("btn-copy-seed").setAttribute("aria-label", dict.ariaCopySeed);
 
@@ -737,7 +738,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         document.getElementById("lbl-xray").textContent = dict.lblXray;
 
         const btnXray = document.getElementById("btn-xray");
-        btnXray.textContent = dict.xray;
+        btnXray.textContent = xrayMode ? dict.xrayOn : dict.xrayOff;
         btnXray.setAttribute("aria-label", dict.ariaXray);
 
         document.getElementById("win-title").textContent = dict.winTitle;
@@ -1996,6 +1997,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         xrayMode = !xrayMode;
         safeSet(`${STORAGE_KEY_PREFIX}xray`, xrayMode);
         e.currentTarget.classList.toggle("active", xrayMode);
+        e.currentTarget.textContent = xrayMode ? t().xrayOn : t().xrayOff;
         refreshVisualGuides();
         updateSettingsBadge();
       });
