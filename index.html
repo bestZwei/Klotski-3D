@@ -624,16 +624,12 @@
       min-height: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
-      padding: 4px 14px 16px;
+      padding: 10px 14px 16px;
     }
 
+    /* 分区间隔由「+ 分隔线」规则统一负责，避免双线 */
     .settings-section {
-      padding: 10px 0 12px;
-      border-bottom: 0.5px solid rgba(120, 108, 94, 0.18);
-    }
-
-    .settings-section:last-child {
-      border-bottom: 0;
+      padding: 2px 0 4px;
     }
 
     .settings-section h3 {
@@ -650,6 +646,11 @@
       align-items: center;
       gap: 7px;
       min-height: 32px;
+    }
+
+    /* 同一分区内的行间距：行与行不再贴在一起 */
+    .settings-section .settings-row + .settings-row {
+      margin-top: 10px;
     }
 
     .settings-row-wrap {
@@ -1106,7 +1107,7 @@
         font-size: 10px;
       }
       #settings-body {
-        padding: 4px 12px 14px;
+        padding: 10px 12px 14px;
       }
     }
 
