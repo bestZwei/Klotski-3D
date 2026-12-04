@@ -192,7 +192,8 @@ const THREE = { ...ThreeModule, OrbitControls };
 
       function getResponsiveCameraScale() {
         const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-        return aspect < 0.85 ? Math.min(1.42, 0.96 / Math.max(0.52, aspect)) : 1.0;
+        // 竖屏时拉近相机，减少上下大片留白；上限经截图走查校准
+        return aspect < 0.85 ? Math.min(1.72, 1.05 / Math.max(0.52, aspect)) : 1.0;
       }
 
       function formatTime(sec) {
@@ -1615,10 +1616,27 @@ const THREE = { ...ThreeModule, OrbitControls };
         settingsBadge.hidden = !active;
       }
 
+      // 桌面端右侧抽屉打开时，把棋盘渲染视口左移，使其在剩余区域内居中而不是被遮住
+      function applyDrawerViewOffset(open) {
+        if (open && window.innerWidth > 640) {
+          const drawerW = Math.min(360, window.innerWidth - 24);
+          camera.setViewOffset(
+            Math.round(window.innerWidth),
+            Math.round(window.innerHeight),
+            Math.round(drawerW / 2), 0,
+            Math.round(window.innerWidth), Math.round(window.innerHeight)
+          );
+        } else {
+          camera.clearViewOffset();
+        }
+        needsRender = true;
+      }
+
       function openSettingsPanel(sectionId) {
         if (settingsOpen) return;
         settingsReturnFocus = document.activeElement;
         settingsOpen = true;
+        applyDrawerViewOffset(true);
         settingsPanel.classList.remove("hidden");
         settingsBackdrop.classList.remove("hidden");
         btnSettings.setAttribute("aria-expanded", "true");
@@ -1634,6 +1652,7 @@ const THREE = { ...ThreeModule, OrbitControls };
       function closeSettingsPanel() {
         if (!settingsOpen) return;
         settingsOpen = false;
+        applyDrawerViewOffset(false);
         settingsPanel.classList.add("hidden");
         settingsBackdrop.classList.add("hidden");
         btnSettings.setAttribute("aria-expanded", "false");
@@ -1876,6 +1895,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
+        applyDrawerViewOffset(settingsOpen);
         needsRender = true;
       });
 
