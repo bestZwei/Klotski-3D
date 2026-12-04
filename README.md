@@ -1,3 +1,7 @@
+<div align="center">
+  <img src="public/logo.png" alt="Klotski-3D logo" width="220" />
+</div>
+
 # Klotski-3D · 3D 华容道
 
 > 3D 空间滑块解谜游戏：把目标方块移出出口。经典模式 6 向自由滑动，重力模式加入方块下落机制。
