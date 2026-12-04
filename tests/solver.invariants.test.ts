@@ -27,11 +27,16 @@ function oracleShortestPar(
   const maxSlideSteps = isGravity ? 1 : Math.max(grid[0], grid[1], grid[2]) - 1;
 
   const keyOf = (blks: readonly BlockDef[]): string =>
-    blks.map((b) => `${b.size.join(",")}|${b.pos.join(",")}`).sort().join(";");
+    blks
+      .map((b) => `${b.size.join(",")}|${b.pos.join(",")}`)
+      .sort()
+      .join(";");
 
   const isGoal = (blks: readonly BlockDef[]): boolean => {
     const core = blks.find((b) => b.isCore);
-    return !!core && core.pos[0] === exit.pos[0] && core.pos[1] === exit.pos[1] && core.pos[2] === exit.pos[2];
+    return (
+      !!core && core.pos[0] === exit.pos[0] && core.pos[1] === exit.pos[1] && core.pos[2] === exit.pos[2]
+    );
   };
 
   const start = cloneBlocks(blocks);
@@ -79,7 +84,10 @@ function replayAndCheck(level: Level, moves: readonly Move[]): void {
   for (const move of moves) {
     const block = blocks.find((b) => b.id === move.blockId);
     expect(block, `${level.id}: missing ${move.blockId}`).toBeDefined();
-    expect(canMove(blocks, level.grid, block!, move.dir, move.steps, gravity), `${level.id}: illegal move`).toBe(true);
+    expect(
+      canMove(blocks, level.grid, block!, move.dir, move.steps, gravity),
+      `${level.id}: illegal move`
+    ).toBe(true);
     block!.pos = [
       block!.pos[0] + move.dir[0] * move.steps,
       block!.pos[1] + move.dir[1] * move.steps,
@@ -94,7 +102,9 @@ function replayAndCheck(level: Level, moves: readonly Move[]): void {
 describe("solver 原理：正确性健全性（无假阳性）", () => {
   it("核心被完全围死时返回 null（无解不得编造解）", () => {
     const grid: Vec3 = [3, 3, 3];
-    const blocks: BlockDef[] = [cloneBlocks([{ id: "core", pos: [1, 1, 1], size: [1, 1, 1], color: 0, isCore: true }])[0]];
+    const blocks: BlockDef[] = [
+      cloneBlocks([{ id: "core", pos: [1, 1, 1], size: [1, 1, 1], color: 0, isCore: true }])[0]
+    ];
     // 26 个 1x1x1 填满其余所有格
     for (let x = 0; x < 3; x++) {
       for (let y = 0; y < 3; y++) {

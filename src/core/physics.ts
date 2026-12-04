@@ -58,7 +58,9 @@ export function canMove(
     const ny = block.pos[1] + dir[1] * s;
     const nz = block.pos[2] + dir[2] * s;
     if (
-      nx < 0 || ny < 0 || nz < 0 ||
+      nx < 0 ||
+      ny < 0 ||
+      nz < 0 ||
       nx + block.size[0] > GX ||
       ny + block.size[1] > GY ||
       nz + block.size[2] > GZ
@@ -68,9 +70,12 @@ export function canMove(
     for (const other of blocks) {
       if (other.id === block.id) continue;
       if (
-        nx < other.pos[0] + other.size[0] && nx + block.size[0] > other.pos[0] &&
-        ny < other.pos[1] + other.size[1] && ny + block.size[1] > other.pos[1] &&
-        nz < other.pos[2] + other.size[2] && nz + block.size[2] > other.pos[2]
+        nx < other.pos[0] + other.size[0] &&
+        nx + block.size[0] > other.pos[0] &&
+        ny < other.pos[1] + other.size[1] &&
+        ny + block.size[1] > other.pos[1] &&
+        nz < other.pos[2] + other.size[2] &&
+        nz + block.size[2] > other.pos[2]
       ) {
         return false;
       }
@@ -128,7 +133,7 @@ export function buildOccupancy(grid: Vec3, blocks: readonly BlockDef[]): Uint8Ar
     for (let dx = 0; dx < b.size[0]; dx++) {
       for (let dy = 0; dy < b.size[1]; dy++) {
         for (let dz = 0; dz < b.size[2]; dz++) {
-          occ[(b.pos[0] + dx) + GX * ((b.pos[1] + dy) + GY * (b.pos[2] + dz))] = i + 1;
+          occ[b.pos[0] + dx + GX * (b.pos[1] + dy + GY * (b.pos[2] + dz))] = i + 1;
         }
       }
     }

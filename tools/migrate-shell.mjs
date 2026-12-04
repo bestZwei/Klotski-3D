@@ -27,16 +27,10 @@ fs.mkdirSync(path.join(ROOT, "src/legacy"), { recursive: true });
 fs.writeFileSync(path.join(ROOT, "src/legacy/game.js"), header + legacy);
 
 const shell = html
+  .replace(/^ {2}<script src="https:\/\/cdnjs\.cloudflare\.com[^"]*"><\/script>\s*/m, "")
+  .replace(/^ {2}<script src="https:\/\/cdn\.jsdelivr\.net[^"]*"><\/script>\s*/m, "")
   .replace(
-    /  <script src="https:\/\/cdnjs\.cloudflare\.com[^"]*"><\/script>\s*/,
-    ""
-  )
-  .replace(
-    /  <script src="https:\/\/cdn\.jsdelivr\.net[^"]*"><\/script>\s*/,
-    ""
-  )
-  .replace(
-    /  <script>[\s\S]*?<\/script>\s*<\/body>/,
+    /^ {2}<script>[\s\S]*?<\/script>\s*<\/body>/m,
     '  <script type="module" src="/src/main.ts"></script>\n</body>'
   );
 

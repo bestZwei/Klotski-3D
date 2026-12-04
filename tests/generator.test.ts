@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  canMove,
-  findOverlap,
-  generateRandomLevel,
-  normalizeSeed,
-  settleGravity,
-  solve
-} from "../src/core";
+import { canMove, findOverlap, generateRandomLevel, normalizeSeed, settleGravity, solve } from "../src/core";
 import type { BlockDef, Difficulty, GameMode, Level, Move, Vec3 } from "../src/core";
 
 const MODES: GameMode[] = ["classic", "gravity"];

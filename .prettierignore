@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-core/
+.vite-cache/
+.vitest-tmp/
+.workbuddy-ai/
+package-lock.json
+
+# 过渡期上帝文件暂不重排，避免淹没迁移 diff
+src/legacy/
+
+# 单文件独立版与外壳 HTML 含大量内联代码，暂不参与 Prettier
+Klotski-3D.html
+index.html

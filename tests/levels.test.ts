@@ -50,7 +50,9 @@ describe("built-in levels", () => {
         for (const b of level.blocks) {
           for (let axis = 0; axis < 3; axis++) {
             expect(b.pos[axis], `${level.id}/${b.id} min`).toBeGreaterThanOrEqual(0);
-            expect(b.pos[axis] + b.size[axis], `${level.id}/${b.id} max`).toBeLessThanOrEqual(level.grid[axis]);
+            expect(b.pos[axis] + b.size[axis], `${level.id}/${b.id} max`).toBeLessThanOrEqual(
+              level.grid[axis]
+            );
           }
         }
         const core = level.blocks.find((b) => b.isCore);

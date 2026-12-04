@@ -35,11 +35,7 @@ function ensureWorker(): Worker | null {
 }
 
 /** 在 Worker 中生成随机关；无 Worker 环境退回同步生成。 */
-export function generateAsync(
-  mode: GameMode,
-  difficulty: Difficulty,
-  seed?: string
-): Promise<Level | null> {
+export function generateAsync(mode: GameMode, difficulty: Difficulty, seed?: string): Promise<Level | null> {
   const w = ensureWorker();
   if (!w) {
     return new Promise((resolve) => {

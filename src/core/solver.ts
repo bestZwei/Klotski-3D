@@ -136,8 +136,8 @@ export function solve(
       for (const i of group) {
         packed.push(
           (ASTAR_POS_POOL[off + i * 3] & 15) |
-          ((ASTAR_POS_POOL[off + i * 3 + 1] & 15) << 4) |
-          ((ASTAR_POS_POOL[off + i * 3 + 2] & 15) << 8)
+            ((ASTAR_POS_POOL[off + i * 3 + 1] & 15) << 4) |
+            ((ASTAR_POS_POOL[off + i * 3 + 2] & 15) << 8)
         );
       }
       packed.sort((a, b) => a - b);
@@ -160,9 +160,11 @@ export function solve(
   const ex = exitDef.pos[0];
   const ey = exitDef.pos[1];
   const ez = exitDef.pos[2];
-  if (ASTAR_POS_POOL[coreIdx * 3] === ex &&
-      ASTAR_POS_POOL[coreIdx * 3 + 1] === ey &&
-      ASTAR_POS_POOL[coreIdx * 3 + 2] === ez) {
+  if (
+    ASTAR_POS_POOL[coreIdx * 3] === ex &&
+    ASTAR_POS_POOL[coreIdx * 3 + 1] === ey &&
+    ASTAR_POS_POOL[coreIdx * 3 + 2] === ez
+  ) {
     const emptyRes: SolveResult = { moves: [], exact: true };
     if (levelId !== "tmp") {
       cachedSolKey = cacheTag;
@@ -192,7 +194,7 @@ export function solve(
       for (let dx = 0; dx < sx; dx++) {
         for (let dy = 0; dy < sy; dy++) {
           for (let dz = 0; dz < sz; dz++) {
-            ASTAR_OCC_GRID[(px + dx) + GX * ((py + dy) + GY * (pz + dz))] = i + 1;
+            ASTAR_OCC_GRID[px + dx + GX * (py + dy + GY * (pz + dz))] = i + 1;
           }
         }
       }
@@ -218,7 +220,7 @@ export function solve(
           for (let dx = 0; dx < sx && !blocked; dx++) {
             for (let dy = 0; dy < sy && !blocked; dy++) {
               for (let dz = 0; dz < sz && !blocked; dz++) {
-                const idAt = ASTAR_OCC_GRID[(nx + dx) + GX * ((ny + dy) + GY * (nz + dz))];
+                const idAt = ASTAR_OCC_GRID[nx + dx + GX * (ny + dy + GY * (nz + dz))];
                 if (idAt !== 0 && idAt !== i + 1) blocked = true;
               }
             }
@@ -258,7 +260,7 @@ export function solve(
                 let sup = false;
                 for (let dx = 0; dx < bsx && !sup; dx++) {
                   for (let dz = 0; dz < bsz && !sup; dz++) {
-                    if (ASTAR_SETTLE_OCC[(bpx + dx) + GX * ((bpy - 1) + GY * (bpz + dz))] !== 0) sup = true;
+                    if (ASTAR_SETTLE_OCC[bpx + dx + GX * (bpy - 1 + GY * (bpz + dz))] !== 0) sup = true;
                   }
                 }
                 if (sup) break;
@@ -268,7 +270,7 @@ export function solve(
               for (let dx = 0; dx < bsx; dx++) {
                 for (let dy = 0; dy < bsy; dy++) {
                   for (let dz = 0; dz < bsz; dz++) {
-                    ASTAR_SETTLE_OCC[(bpx + dx) + GX * ((bpy + dy) + GY * (bpz + dz))] = bId + 1;
+                    ASTAR_SETTLE_OCC[bpx + dx + GX * (bpy + dy + GY * (bpz + dz))] = bId + 1;
                   }
                 }
               }
@@ -288,9 +290,11 @@ export function solve(
             ASTAR_MOVE_STEP[newIdx] = step;
             stateCountRef.val++;
 
-            if (ASTAR_POS_POOL[nextOff + coreIdx * 3] === ex &&
-                ASTAR_POS_POOL[nextOff + coreIdx * 3 + 1] === ey &&
-                ASTAR_POS_POOL[nextOff + coreIdx * 3 + 2] === ez) {
+            if (
+              ASTAR_POS_POOL[nextOff + coreIdx * 3] === ex &&
+              ASTAR_POS_POOL[nextOff + coreIdx * 3 + 1] === ey &&
+              ASTAR_POS_POOL[nextOff + coreIdx * 3 + 2] === ez
+            ) {
               const path: Move[] = [];
               let trace = newIdx;
               while (ASTAR_PARENT_POOL[trace] !== -1) {
@@ -426,9 +430,15 @@ export function solve(
     const curKey = canonicalKey(curOff);
     if (curG > (bestGMap.get(curKey) ?? Number.POSITIVE_INFINITY)) continue;
 
-    const foundPath = expandNeighbors(curState, astarStateRef, astarCap, bestGMap, (newIdx, nextOff, nextG) => {
-      heapPush(newIdx, nextG + weightW * calcHeuristic(nextOff));
-    });
+    const foundPath = expandNeighbors(
+      curState,
+      astarStateRef,
+      astarCap,
+      bestGMap,
+      (newIdx, nextOff, nextG) => {
+        heapPush(newIdx, nextG + weightW * calcHeuristic(nextOff));
+      }
+    );
 
     if (foundPath) {
       const res: SolveResult = { moves: foundPath, exact: false };

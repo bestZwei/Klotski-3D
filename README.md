@@ -33,15 +33,17 @@ npm run dev        # 开发服务器
 
 ## 命令
 
-| 命令 | 说明 |
-|------|------|
-| `npm run dev` | 启动 Vite 开发服务器 |
-| `npm run build` | 生产构建（输出到 `dist/`） |
-| `npm run preview` | 预览生产构建 |
-| `npm test` | 运行 Vitest 单元测试 |
-| `npm run typecheck` | TypeScript 严格类型检查 |
-| `npm run test:stress` | 生成器 1000 种子压力测试（`STRESS=1` 时包含在 `npm test`） |
-| `npm run test:e2e` | 构建 + Playwright 浏览器冒烟测试 |
+| 命令                     | 说明                                                                       |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `npm run dev`            | 启动 Vite 开发服务器                                                       |
+| `npm run build`          | 生产构建（输出到 `dist/`）                                                 |
+| `npm run preview`        | 预览生产构建                                                               |
+| `npm test`               | 运行 Vitest 单元测试                                                       |
+| `npm run typecheck`      | TypeScript 严格类型检查                                                    |
+| `npm run lint`           | ESLint 检查                                                                |
+| `npm run format`         | Prettier 格式化（`format:check` 仅校验）                                   |
+| `npm run test:stress`    | 生成器 1000 种子压力测试（`STRESS=1` 时包含在 `npm test`）                 |
+| `npm run test:e2e`       | 构建 + Playwright 浏览器冒烟测试                                           |
 | `npm run extract:levels` | 从 `Klotski-3D.html` 提取关卡数据，重新生成 `src/core/levels.generated.ts` |
 
 ## 项目结构
@@ -52,7 +54,8 @@ npm run dev        # 开发服务器
 │   ├── main.ts             # 入口（过渡期指向 legacy）
 │   ├── core/               # 纯逻辑核心：类型 / 物理规则 / 求解器 / 生成器 / 关卡
 │   ├── worker/             # Web Worker 封装（求解、生成）
-│   └── legacy/             # 表现层（渲染、输入、音频、i18n、存储 —— 待迁移至 src/ui）
+│   ├── ui/                 # 表现层模块：i18n / storage / audio（持续拆分中）
+│   └── legacy/             # 表现层主体（渲染、输入 —— 待迁移至 src/ui）
 ├── tests/                  # Vitest 单元测试（含求解器最优性的独立 oracle 交叉验证）
 ├── tools/                  # 压测 / 关卡提取 / e2e 冒烟脚本
 ├── docs/ALGORITHMS.md      # 算法原理与"原理→测试"映射
@@ -67,9 +70,11 @@ npm run dev        # 开发服务器
 
 ## 路线图
 
-- [ ] 表现层拆分：`legacy/game.js` → `src/ui/`（renderer / input / audio / i18n / storage）
-- [ ] 关卡数据单一事实源化（移除 legacy 内嵌副本）
-- [ ] ESLint + Prettier + pre-commit
+- [x] 关卡数据单一事实源化（移除 legacy 内嵌副本与旧版生成器/求解器死代码）
+- [x] i18n / storage / audio 拆分至 `src/ui/`
+- [x] ESLint + Prettier
+- [ ] 表现层拆分：`legacy/game.js` 剩余部分 → `src/ui/`（renderer / input）
+- [ ] pre-commit 钩子（husky + lint-staged）
 - [ ] GitHub Pages 自动发布
 
 ## 许可证

@@ -55,4 +55,6 @@ const body = [
 ].join("\n");
 
 fs.writeFileSync(path.join(ROOT, "src/core/levels.generated.ts"), header + body);
-console.log(`levels: classic=${classic.length} gravity=${gravity.length} c01=${c01.length} g01=${g01.length}`);
+console.log(
+  `levels: classic=${classic.length} gravity=${gravity.length} c01=${c01.length} g01=${g01.length}`
+);

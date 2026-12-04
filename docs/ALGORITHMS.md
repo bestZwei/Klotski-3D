@@ -8,6 +8,7 @@
 - 占用判定与移动校验全部由 `physics.ts` 提供：`canMove`（边界 + 碰撞 + 重力约束）、`settleGravity`（自底向上沉降）、`buildOccupancy`。
 
 **检查** → `tests/physics.test.ts`
+
 - 越界/碰撞/自身格子放行的边界真值表
 - 滑动原理：多格滑动合法 ⇔ 每个中间格均合法（被挡后更长步数必非法）
 - 重力模式：禁 y 轴移动、禁多格滑动
@@ -31,6 +32,7 @@
 重力模式下求解器内部的内联沉降（占用网格 + 按 y 排序）与 `physics.settleGravity` 必须语义一致。
 
 **检查** → `tests/solver.invariants.test.ts`
+
 - **健全性**：核心被围死 → `null`（无解不得编造解）；核心已在出口 → 空解 `exact=true`
 - **滑动分解不变量**：解的多格滑动拆成单格序列后仍合法且到达出口
 - **确定性**：同输入 → 同解
@@ -44,17 +46,18 @@
 - **生成方式**：从可解布局随机游走构造，`noDeadline + bfsOnly` 的精确 BFS 校准 par，难度参数集中在 `CLASSIC_PARAMS / GRAVITY_PARAMS`。
 
 **检查** → `tests/generator.test.ts`
+
 - 18 组 mode × difficulty × seed：生成的关卡无重叠、核心尺寸匹配出口、界内、`parIsExact` 且回放达出口
 - 同种子确定性；脏种子规范化
 
 ## 4. 原理与测试的映射总表
 
-| 原理 | 检查文件 |
-|------|----------|
-| 移动/碰撞/重力规则 | `tests/physics.test.ts` |
-| 解的合法性（逐步回放） | `tests/solver.test.ts`, `tests/solver.invariants.test.ts` |
-| BFS 最优性（独立交叉证明） | `tests/solver.invariants.test.ts` |
-| A\* 兜底可行性 + 门控 | `tests/solver.invariants.test.ts` |
-| 生成器正确性/确定性 | `tests/generator.test.ts` |
-| 大规模种子压力 | `tests/generator.stress.test.ts`（`STRESS=1` 启用） |
-| 端到端（真实浏览器） | `tools/e2e-smoke.mjs` |
+| 原理                       | 检查文件                                                  |
+| -------------------------- | --------------------------------------------------------- |
+| 移动/碰撞/重力规则         | `tests/physics.test.ts`                                   |
+| 解的合法性（逐步回放）     | `tests/solver.test.ts`, `tests/solver.invariants.test.ts` |
+| BFS 最优性（独立交叉证明） | `tests/solver.invariants.test.ts`                         |
+| A\* 兜底可行性 + 门控      | `tests/solver.invariants.test.ts`                         |
+| 生成器正确性/确定性        | `tests/generator.test.ts`                                 |
+| 大规模种子压力             | `tests/generator.stress.test.ts`（`STRESS=1` 启用）       |
+| 端到端（真实浏览器）       | `tools/e2e-smoke.mjs`                                     |

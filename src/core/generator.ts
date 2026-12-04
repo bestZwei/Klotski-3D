@@ -12,7 +12,11 @@ export function generateSeedCode(len = 6): string {
 }
 
 export function normalizeSeed(raw: string | undefined, len = 6): string {
-  const clean = (raw ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, len);
+  const clean = (raw ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, len);
   return clean || generateSeedCode(len);
 }
 
@@ -63,14 +67,50 @@ interface GravityParams {
 
 const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
   easy: { grids: [[3, 3, 3]], walkSteps: 28, minPar: 4, maxTry: 16 },
-  medium: { grids: [[3, 3, 4], [4, 3, 3]], walkSteps: 44, minPar: 6, maxTry: 20 },
-  hard: { grids: [[3, 3, 4], [4, 3, 3]], walkSteps: 64, minPar: 8, maxTry: 12 }
+  medium: {
+    grids: [
+      [3, 3, 4],
+      [4, 3, 3]
+    ],
+    walkSteps: 44,
+    minPar: 6,
+    maxTry: 20
+  },
+  hard: {
+    grids: [
+      [3, 3, 4],
+      [4, 3, 3]
+    ],
+    walkSteps: 64,
+    minPar: 8,
+    maxTry: 12
+  }
 };
 
 const GRAVITY_PARAMS: Record<Difficulty, GravityParams> = {
   easy: { grids: [[3, 3, 3]], extra: 3, walkSteps: 28, minPar: 4, maxTry: 12, bfsCap: 80000 },
-  medium: { grids: [[3, 3, 4], [4, 3, 3]], extra: 4, walkSteps: 40, minPar: 6, maxTry: 14, bfsCap: 120000 },
-  hard: { grids: [[4, 3, 3], [4, 3, 4]], extra: 5, walkSteps: 54, minPar: 8, maxTry: 16, bfsCap: 150000 }
+  medium: {
+    grids: [
+      [3, 3, 4],
+      [4, 3, 3]
+    ],
+    extra: 4,
+    walkSteps: 40,
+    minPar: 6,
+    maxTry: 14,
+    bfsCap: 120000
+  },
+  hard: {
+    grids: [
+      [4, 3, 3],
+      [4, 3, 4]
+    ],
+    extra: 5,
+    walkSteps: 54,
+    minPar: 8,
+    maxTry: 16,
+    bfsCap: 150000
+  }
 };
 
 interface WalkCandidate {
@@ -126,13 +166,24 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
 
     const perpDirs: Vec3[] = [];
     for (const dir of [
-      [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 1, 0],
+      [0, -1, 0],
+      [0, 0, 1],
+      [0, 0, -1]
     ] as Vec3[]) {
       const nx = exitPos[0] + dir[0];
       const ny = exitPos[1] + dir[1];
       const nz = exitPos[2] + dir[2];
-      if (nx >= 0 && ny >= 0 && nz >= 0 &&
-          nx + coreSize[0] <= GX && ny + coreSize[1] <= GY && nz + coreSize[2] <= GZ) {
+      if (
+        nx >= 0 &&
+        ny >= 0 &&
+        nz >= 0 &&
+        nx + coreSize[0] <= GX &&
+        ny + coreSize[1] <= GY &&
+        nz + coreSize[2] <= GZ
+      ) {
         perpDirs.push(dir);
       }
     }
@@ -160,13 +211,25 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
         for (let z = 0; z < GZ; z++) {
           if (occ[idxOf(x, y, z)] !== -1) continue;
           for (const [dx, dy, dz] of [
-            [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]
+            [1, 0, 0],
+            [-1, 0, 0],
+            [0, 1, 0],
+            [0, -1, 0],
+            [0, 0, 1],
+            [0, 0, -1]
           ] as Vec3[]) {
             const nx = x + dx;
             const ny = y + dy;
             const nz = z + dz;
-            if (nx >= 0 && ny >= 0 && nz >= 0 && nx < GX && ny < GY && nz < GZ &&
-                occ[idxOf(nx, ny, nz)] === 0) {
+            if (
+              nx >= 0 &&
+              ny >= 0 &&
+              nz >= 0 &&
+              nx < GX &&
+              ny < GY &&
+              nz < GZ &&
+              occ[idxOf(nx, ny, nz)] === 0
+            ) {
               frontier.push([nx, ny, nz]);
             }
           }
@@ -198,15 +261,23 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
 
     let seq = 1;
     let plateUsed = false;
-    const smallShapes: Vec3[] = [[1, 2, 1], [2, 1, 1], [1, 1, 2], [1, 1, 1]];
-    const plateShapes: Vec3[] = [[2, 1, 2], [2, 2, 1], [1, 2, 2]];
+    const smallShapes: Vec3[] = [
+      [1, 2, 1],
+      [2, 1, 1],
+      [1, 1, 2],
+      [1, 1, 1]
+    ];
+    const plateShapes: Vec3[] = [
+      [2, 1, 2],
+      [2, 2, 1],
+      [1, 2, 2]
+    ];
 
     for (const [cx, cy, cz] of remainCells) {
       if (occ[idxOf(cx, cy, cz)] !== 0) continue;
       let chosenShp: Vec3 = [1, 1, 1];
-      const shapePool = (!plateUsed && difficulty !== "easy" && rng() < 0.35)
-        ? [...plateShapes, ...smallShapes]
-        : smallShapes;
+      const shapePool =
+        !plateUsed && difficulty !== "easy" && rng() < 0.35 ? [...plateShapes, ...smallShapes] : smallShapes;
       const shuffled = [...shapePool].sort(() => rng() - 0.5);
 
       for (const shp of shuffled) {
@@ -239,17 +310,25 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
         isCore: false,
         size: [...chosenShp],
         pos: [cx, cy, cz],
-        color: vol === 1
-          ? PALETTE.clay
-          : vol === 4
-            ? PALETTE.ochre
-            : chosenShp[1] === 2
-              ? PALETTE.sage
-              : PALETTE.slate
+        color:
+          vol === 1
+            ? PALETTE.clay
+            : vol === 4
+              ? PALETTE.ochre
+              : chosenShp[1] === 2
+                ? PALETTE.sage
+                : PALETTE.slate
       });
     }
 
-    const allDirs: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    const allDirs: Vec3[] = [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 1, 0],
+      [0, -1, 0],
+      [0, 0, 1],
+      [0, 0, -1]
+    ];
     const visitedKeys = new Set<bigint>([packBlocks(blocksList)]);
     let bestSnapshot: BlockDef[] | null = null;
     let bestSnapRank = -1;
@@ -262,15 +341,20 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
           const nx = b.pos[0] + dir[0];
           const ny = b.pos[1] + dir[1];
           const nz = b.pos[2] + dir[2];
-          if (nx < 0 || ny < 0 || nz < 0 ||
-              nx + b.size[0] > GX || ny + b.size[1] > GY || nz + b.size[2] > GZ) continue;
+          if (nx < 0 || ny < 0 || nz < 0 || nx + b.size[0] > GX || ny + b.size[1] > GY || nz + b.size[2] > GZ)
+            continue;
           let blocked = false;
           for (let j = 0; j < blocksList.length; j++) {
             if (i === j) continue;
             const o = blocksList[j];
-            if (nx < o.pos[0] + o.size[0] && nx + b.size[0] > o.pos[0] &&
-                ny < o.pos[1] + o.size[1] && ny + b.size[1] > o.pos[1] &&
-                nz < o.pos[2] + o.size[2] && nz + b.size[2] > o.pos[2]) {
+            if (
+              nx < o.pos[0] + o.size[0] &&
+              nx + b.size[0] > o.pos[0] &&
+              ny < o.pos[1] + o.size[1] &&
+              ny + b.size[1] > o.pos[1] &&
+              nz < o.pos[2] + o.size[2] &&
+              nz + b.size[2] > o.pos[2]
+            ) {
               blocked = true;
               break;
             }
@@ -285,14 +369,20 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
 
           let weight = 1.0;
           if (i === 0) {
-            const oldD = Math.abs(b.pos[0] - exitPos[0]) + Math.abs(b.pos[1] - exitPos[1]) + Math.abs(b.pos[2] - exitPos[2]);
+            const oldD =
+              Math.abs(b.pos[0] - exitPos[0]) +
+              Math.abs(b.pos[1] - exitPos[1]) +
+              Math.abs(b.pos[2] - exitPos[2]);
             const newD = Math.abs(nx - exitPos[0]) + Math.abs(ny - exitPos[1]) + Math.abs(nz - exitPos[2]);
             if (newD > oldD) weight *= 3.5;
           } else {
             const entersExit =
-              nx < exitPos[0] + coreSize[0] && nx + b.size[0] > exitPos[0] &&
-              ny < exitPos[1] + coreSize[1] && ny + b.size[1] > exitPos[1] &&
-              nz < exitPos[2] + coreSize[2] && nz + b.size[2] > exitPos[2];
+              nx < exitPos[0] + coreSize[0] &&
+              nx + b.size[0] > exitPos[0] &&
+              ny < exitPos[1] + coreSize[1] &&
+              ny + b.size[1] > exitPos[1] &&
+              nz < exitPos[2] + coreSize[2] &&
+              nz + b.size[2] > exitPos[2];
             if (entersExit) weight *= 2.5;
           }
           candidates.push({ i, dir, nextKey, weight });
@@ -319,14 +409,22 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       visitedKeys.add(chosen.nextKey);
 
       const core = blocksList[0];
-      const coreDist = Math.abs(core.pos[0] - exitPos[0]) + Math.abs(core.pos[1] - exitPos[1]) + Math.abs(core.pos[2] - exitPos[2]);
+      const coreDist =
+        Math.abs(core.pos[0] - exitPos[0]) +
+        Math.abs(core.pos[1] - exitPos[1]) +
+        Math.abs(core.pos[2] - exitPos[2]);
       if (coreDist > 0) {
         let exitBlockers = 0;
         for (let k = 1; k < blocksList.length; k++) {
           const o = blocksList[k];
-          if (o.pos[0] < exitPos[0] + coreSize[0] && o.pos[0] + o.size[0] > exitPos[0] &&
-              o.pos[1] < exitPos[1] + coreSize[1] && o.pos[1] + o.size[1] > exitPos[1] &&
-              o.pos[2] < exitPos[2] + coreSize[2] && o.pos[2] + o.size[2] > exitPos[2]) {
+          if (
+            o.pos[0] < exitPos[0] + coreSize[0] &&
+            o.pos[0] + o.size[0] > exitPos[0] &&
+            o.pos[1] < exitPos[1] + coreSize[1] &&
+            o.pos[1] + o.size[1] > exitPos[1] &&
+            o.pos[2] < exitPos[2] + coreSize[2] &&
+            o.pos[2] + o.size[2] > exitPos[2]
+          ) {
             exitBlockers++;
           }
         }
@@ -406,7 +504,7 @@ export function generateGravityLevel(difficulty: Difficulty, seed: string): Leve
     const blocksList: BlockDef[] = [];
     let seq = 1;
 
-    const liftY = (difficulty === "hard" && GY >= 4 && rng() < 0.45) ? 2 : 1;
+    const liftY = difficulty === "hard" && GY >= 4 && rng() < 0.45 ? 2 : 1;
     const startX = Math.max(0, Math.min(GX - coreSize[0], exitPos[0] + (rng() < 0.5 ? -1 : 1)));
     const startZ = Math.max(0, Math.min(GZ - coreSize[2], exitPos[2] - 1));
     const corePos: Vec3 = [startX, liftY, startZ];
@@ -435,7 +533,12 @@ export function generateGravityLevel(difficulty: Difficulty, seed: string): Leve
       }
     }
 
-    const shapes: Vec3[] = [[1, 2, 1], [1, 1, 2], [2, 1, 1], [1, 1, 1]];
+    const shapes: Vec3[] = [
+      [1, 2, 1],
+      [1, 1, 2],
+      [2, 1, 1],
+      [1, 1, 1]
+    ];
     let placed = 0;
     for (let t = 0; t < 28 && placed < params.extra; t++) {
       const shp = shapes[Math.floor(rng() * shapes.length)];
@@ -476,18 +579,30 @@ export function generateGravityLevel(difficulty: Difficulty, seed: string): Leve
       placed++;
     }
 
-    const dirs: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+    const dirs: Vec3[] = [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 0, 1],
+      [0, 0, -1]
+    ];
     const seenStates = new Set<bigint>([packBlocks(blocksList)]);
     const topSnapshots: Array<{ score: number; blocks: BlockDef[] }> = [];
 
     const scoreSnapshot = (blks: BlockDef[]): number => {
       const core = blks[0];
-      const dist = Math.abs(core.pos[0] - exitPos[0]) + Math.abs(core.pos[1] - exitPos[1]) + Math.abs(core.pos[2] - exitPos[2]);
+      const dist =
+        Math.abs(core.pos[0] - exitPos[0]) +
+        Math.abs(core.pos[1] - exitPos[1]) +
+        Math.abs(core.pos[2] - exitPos[2]);
       let corridorBlockers = 0;
       for (let i = 1; i < blks.length; i++) {
         const b = blks[i];
-        if (b.pos[0] < exitPos[0] + coreSize[0] && b.pos[0] + b.size[0] > exitPos[0] &&
-            b.pos[2] < exitPos[2] + coreSize[2] && b.pos[2] + b.size[2] > exitPos[2]) {
+        if (
+          b.pos[0] < exitPos[0] + coreSize[0] &&
+          b.pos[0] + b.size[0] > exitPos[0] &&
+          b.pos[2] < exitPos[2] + coreSize[2] &&
+          b.pos[2] + b.size[2] > exitPos[2]
+        ) {
           corridorBlockers++;
         }
       }
@@ -507,9 +622,14 @@ export function generateGravityLevel(difficulty: Difficulty, seed: string): Leve
           for (let j = 0; j < blocksList.length; j++) {
             if (i === j) continue;
             const o = blocksList[j];
-            if (nx < o.pos[0] + o.size[0] && nx + b.size[0] > o.pos[0] &&
-                ny < o.pos[1] + o.size[1] && ny + b.size[1] > o.pos[1] &&
-                nz < o.pos[2] + o.size[2] && nz + b.size[2] > o.pos[2]) {
+            if (
+              nx < o.pos[0] + o.size[0] &&
+              nx + b.size[0] > o.pos[0] &&
+              ny < o.pos[1] + o.size[1] &&
+              ny + b.size[1] > o.pos[1] &&
+              nz < o.pos[2] + o.size[2] &&
+              nz + b.size[2] > o.pos[2]
+            ) {
               blocked = true;
               break;
             }
@@ -521,9 +641,13 @@ export function generateGravityLevel(difficulty: Difficulty, seed: string): Leve
             for (let j = 0; j < blocksList.length; j++) {
               if (i === j) continue;
               const o = blocksList[j];
-              if (o.pos[1] + o.size[1] === ny &&
-                  nx < o.pos[0] + o.size[0] && nx + b.size[0] > o.pos[0] &&
-                  nz < o.pos[2] + o.size[2] && nz + b.size[2] > o.pos[2]) {
+              if (
+                o.pos[1] + o.size[1] === ny &&
+                nx < o.pos[0] + o.size[0] &&
+                nx + b.size[0] > o.pos[0] &&
+                nz < o.pos[2] + o.size[2] &&
+                nz + b.size[2] > o.pos[2]
+              ) {
                 supported = true;
                 break;
               }
@@ -538,16 +662,24 @@ export function generateGravityLevel(difficulty: Difficulty, seed: string): Leve
             const up = blocksList[j];
             if (up.pos[1] !== topY) continue;
             let stillSup = false;
-            if (nx < up.pos[0] + up.size[0] && nx + b.size[0] > up.pos[0] &&
-                nz < up.pos[2] + up.size[2] && nz + b.size[2] > up.pos[2]) {
+            if (
+              nx < up.pos[0] + up.size[0] &&
+              nx + b.size[0] > up.pos[0] &&
+              nz < up.pos[2] + up.size[2] &&
+              nz + b.size[2] > up.pos[2]
+            ) {
               stillSup = true;
             }
             for (let k = 0; k < blocksList.length && !stillSup; k++) {
               if (k === i || k === j) continue;
               const sup = blocksList[k];
-              if (sup.pos[1] + sup.size[1] === topY &&
-                  sup.pos[0] < up.pos[0] + up.size[0] && sup.pos[0] + sup.size[0] > up.pos[0] &&
-                  sup.pos[2] < up.pos[2] + up.size[2] && sup.pos[2] + sup.size[2] > up.pos[2]) {
+              if (
+                sup.pos[1] + sup.size[1] === topY &&
+                sup.pos[0] < up.pos[0] + up.size[0] &&
+                sup.pos[0] + sup.size[0] > up.pos[0] &&
+                sup.pos[2] < up.pos[2] + up.size[2] &&
+                sup.pos[2] + sup.size[2] > up.pos[2]
+              ) {
                 stillSup = true;
               }
             }
@@ -566,7 +698,10 @@ export function generateGravityLevel(difficulty: Difficulty, seed: string): Leve
           const isNovel = !seenStates.has(nextKey);
           let weight = isNovel ? 2.5 : 0.4;
           if (i === 0) {
-            const oldD = Math.abs(b.pos[0] - exitPos[0]) + Math.abs(b.pos[1] - exitPos[1]) + Math.abs(b.pos[2] - exitPos[2]);
+            const oldD =
+              Math.abs(b.pos[0] - exitPos[0]) +
+              Math.abs(b.pos[1] - exitPos[1]) +
+              Math.abs(b.pos[2] - exitPos[2]);
             const newD = Math.abs(nx - exitPos[0]) + Math.abs(ny - exitPos[1]) + Math.abs(nz - exitPos[2]);
             if (newD > oldD) weight += 2.2;
           }
@@ -641,7 +776,5 @@ export function generateGravityLevel(difficulty: Difficulty, seed: string): Leve
 
 export function generateRandomLevel(mode: GameMode, difficulty: Difficulty, rawSeed?: string): Level | null {
   const seed = normalizeSeed(rawSeed);
-  return mode === "gravity"
-    ? generateGravityLevel(difficulty, seed)
-    : generateClassicLevel(difficulty, seed);
+  return mode === "gravity" ? generateGravityLevel(difficulty, seed) : generateClassicLevel(difficulty, seed);
 }

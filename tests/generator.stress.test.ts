@@ -14,47 +14,43 @@ function seedFor(i: number): string {
 }
 
 describe.skipIf(!STRESS)("generator stress", () => {
-  it(
-    `${TOTAL} seeds generate valid, exactly solvable levels`,
-    () => {
-      let failures = 0;
-      for (let i = 0; i < TOTAL; i++) {
-        const mode = MODES[i % MODES.length];
-        const difficulty = DIFFS[i % DIFFS.length];
-        const seed = seedFor(i);
-        const level = generateRandomLevel(mode, difficulty, seed);
-        if (!level) {
-          failures++;
-          console.error(`[stress] null level: ${mode}/${difficulty}/${seed}`);
-          continue;
-        }
-        const overlap = findOverlap(level.blocks);
-        if (overlap) {
-          failures++;
-          console.error(`[stress] overlap: ${mode}/${difficulty}/${seed} ${overlap}`);
-          continue;
-        }
-        if (!level.parIsExact) {
-          failures++;
-          console.error(`[stress] inexact par: ${mode}/${difficulty}/${seed}`);
-          continue;
-        }
-        const result = solve(level.grid, level.blocks, level.exit, {
-          maxStates: 300_000,
-          timeBudgetMs: 5_000,
-          levelId: `stress-${i}`,
-          isGravity: mode === "gravity"
-        });
-        if (!result || !result.exact || result.moves.length !== level.precomputedPar) {
-          failures++;
-          console.error(
-            `[stress] bad par: ${mode}/${difficulty}/${seed} ` +
-            `expected ${level.precomputedPar}, got ${result?.moves.length} exact=${result?.exact}`
-          );
-        }
+  it(`${TOTAL} seeds generate valid, exactly solvable levels`, () => {
+    let failures = 0;
+    for (let i = 0; i < TOTAL; i++) {
+      const mode = MODES[i % MODES.length];
+      const difficulty = DIFFS[i % DIFFS.length];
+      const seed = seedFor(i);
+      const level = generateRandomLevel(mode, difficulty, seed);
+      if (!level) {
+        failures++;
+        console.error(`[stress] null level: ${mode}/${difficulty}/${seed}`);
+        continue;
       }
-      expect(failures).toBe(0);
-    },
-    900_000
-  );
+      const overlap = findOverlap(level.blocks);
+      if (overlap) {
+        failures++;
+        console.error(`[stress] overlap: ${mode}/${difficulty}/${seed} ${overlap}`);
+        continue;
+      }
+      if (!level.parIsExact) {
+        failures++;
+        console.error(`[stress] inexact par: ${mode}/${difficulty}/${seed}`);
+        continue;
+      }
+      const result = solve(level.grid, level.blocks, level.exit, {
+        maxStates: 300_000,
+        timeBudgetMs: 5_000,
+        levelId: `stress-${i}`,
+        isGravity: mode === "gravity"
+      });
+      if (!result || !result.exact || result.moves.length !== level.precomputedPar) {
+        failures++;
+        console.error(
+          `[stress] bad par: ${mode}/${difficulty}/${seed} ` +
+            `expected ${level.precomputedPar}, got ${result?.moves.length} exact=${result?.exact}`
+        );
+      }
+    }
+    expect(failures).toBe(0);
+  }, 900_000);
 });
