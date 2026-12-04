@@ -581,11 +581,12 @@
     }
 
     .settings-section h3 {
-      margin: 0 0 9px;
-      font-size: 11.5px;
+      margin: 0 0 10px;
+      font-size: 10.5px;
       font-weight: 700;
       color: var(--text-sub);
-      letter-spacing: 0.04em;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
     }
 
     .settings-row {
@@ -627,6 +628,64 @@
       padding: 0 8px;
       font-size: 11.5px;
     }
+
+    /* 视图设置区：统一的「标签列 + 控制区」两列网格 */
+    #sec-view .settings-row {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr);
+      gap: 6px 8px;
+      align-items: center;
+    }
+    #sec-view .settings-label { white-space: nowrap; }
+
+    .preset-group { display: flex; gap: 4px; min-width: 0; }
+    .preset-group .ui-btn {
+      flex: 1 1 0;
+      min-width: 0;
+      justify-content: center;
+      padding: 0 5px;
+      font-size: 11px;
+    }
+
+    .control-cluster { display: flex; gap: 5px; align-items: center; min-width: 0; }
+    #explode-slider { flex: 1 1 auto; width: auto; min-width: 0; }
+
+    .chip-group { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+    .chip-group .ui-btn { padding: 0 9px; font-size: 11px; }
+
+    /* X-Ray 行内开关：前缀状态点指示开/关 */
+    .toggle-btn {
+      width: 100%;
+      justify-content: flex-start;
+      gap: 8px;
+    }
+    .toggle-btn::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(120, 108, 94, 0.35);
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .toggle-btn.active {
+      background: #fffcf6;
+      color: var(--terracotta-deep);
+      border-color: rgba(224, 122, 95, 0.45);
+      box-shadow: 0 2px 6px rgba(224, 122, 95, 0.16);
+    }
+    .toggle-btn.active::before {
+      background: var(--terracotta);
+      box-shadow: 0 0 0 3px rgba(224, 122, 95, 0.18);
+    }
+
+    #sec-level .settings-row .seed-input {
+      flex: 1 1 auto;
+      width: auto;
+      min-width: 0;
+    }
+
+    .help-list .kbd-tag { min-width: 92px; text-align: center; }
 
     input[type="range"] {
       -webkit-appearance: none;
@@ -1103,25 +1162,30 @@
 
       <section class="settings-section" id="sec-view">
         <h3 id="sec-view-title">视图</h3>
-        <div class="settings-row settings-row-wrap" id="camera-presets">
+        <div class="settings-row" id="camera-presets">
           <span id="lbl-view" class="settings-label">视角</span>
-          <button type="button" data-view="iso" class="ui-btn dock-btn active">等轴</button>
-          <button type="button" data-view="front" class="ui-btn dock-btn">正视</button>
-          <button type="button" data-view="side" class="ui-btn dock-btn">侧视</button>
-          <button type="button" data-view="top" class="ui-btn dock-btn">俯视</button>
-          <button type="button" data-view="bottom" class="ui-btn dock-btn">仰视</button>
+          <div class="preset-group">
+            <button type="button" data-view="iso" class="ui-btn seg-btn active">等轴</button>
+            <button type="button" data-view="front" class="ui-btn seg-btn">正视</button>
+            <button type="button" data-view="side" class="ui-btn seg-btn">侧视</button>
+            <button type="button" data-view="top" class="ui-btn seg-btn">俯视</button>
+            <button type="button" data-view="bottom" class="ui-btn seg-btn">仰视</button>
+          </div>
         </div>
         <div class="settings-row">
           <span id="lbl-explode" class="settings-label">拆解</span>
-          <input id="explode-slider" type="range" min="0" max="1" step="0.01" value="0" aria-label="爆炸拆解视图 / Exploded View" />
-          <button type="button" id="btn-explode-reset" class="ui-btn dock-btn icon-only" disabled aria-label="复位拆解 / Reset Exploded View">↺</button>
-        </div>
-        <div class="settings-row settings-row-wrap">
-          <span class="settings-label" id="lbl-layer">分层</span>
-          <div id="layer-slicer" class="settings-row-wrap"></div>
+          <div class="control-cluster">
+            <input id="explode-slider" type="range" min="0" max="1" step="0.01" value="0" aria-label="爆炸拆解视图 / Exploded View" />
+            <button type="button" id="btn-explode-reset" class="ui-btn dock-btn icon-only" disabled aria-label="复位拆解 / Reset Exploded View">↺</button>
+          </div>
         </div>
         <div class="settings-row">
-          <button type="button" id="btn-xray" class="ui-btn dock-btn" aria-label="透视模式 / X-Ray View">透视模式</button>
+          <span class="settings-label" id="lbl-layer">分层</span>
+          <div id="layer-slicer" class="chip-group"></div>
+        </div>
+        <div class="settings-row">
+          <span class="settings-label" id="lbl-xray">透视</span>
+          <button type="button" id="btn-xray" class="ui-btn toggle-btn" aria-label="透视模式 / X-Ray View">透视模式</button>
         </div>
       </section>
 

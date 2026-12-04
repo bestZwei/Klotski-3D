@@ -378,7 +378,8 @@ const THREE = { ...ThreeModule, OrbitControls };
         const containerEl = document.getElementById("layer-slicer");
         const dict = t();
         const maxLayers = gridSize[1];
-        containerEl.innerHTML = `<span class="dock-label">${dict.lblLayer}</span>`;
+        // 静态 HTML 已含 #lbl-layer 标签（由 applyLanguageUI 更新），此处只填充层级按钮
+        containerEl.innerHTML = "";
 
         const allBtn = document.createElement("button");
         allBtn.type = "button";
@@ -703,6 +704,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         document.getElementById("lbl-explode").textContent = dict.lblExplode;
         document.getElementById("explode-slider").setAttribute("aria-label", dict.ariaExplodeSlider);
         document.getElementById("btn-explode-reset").setAttribute("aria-label", dict.ariaExplodeReset);
+        document.getElementById("lbl-xray").textContent = dict.lblXray;
 
         const btnXray = document.getElementById("btn-xray");
         btnXray.textContent = dict.xray;
