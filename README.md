@@ -54,7 +54,7 @@ npm run dev        # 开发服务器
 │   ├── main.ts             # 入口（过渡期指向 legacy）
 │   ├── core/               # 纯逻辑核心：类型 / 物理规则 / 求解器 / 生成器 / 关卡
 │   ├── worker/             # Web Worker 封装（求解、生成）
-│   ├── ui/                 # 表现层模块：geometry / i18n / storage / audio（持续拆分中）
+│   ├── ui/                 # 表现层模块：geometry / selects / i18n / storage / audio（持续拆分中）
 │   └── legacy/             # 表现层主体（渲染、输入 —— 待迁移至 src/ui）
 ├── tests/                  # Vitest 单元测试（含求解器最优性的独立 oracle 交叉验证）
 ├── tools/                  # 压测 / 关卡提取 / e2e 冒烟脚本
@@ -71,10 +71,10 @@ npm run dev        # 开发服务器
 ## 路线图
 
 - [x] 关卡数据单一事实源化（移除 legacy 内嵌副本与旧版生成器/求解器死代码）
-- [x] geometry / i18n / storage / audio 拆分至 `src/ui/`
+- [x] geometry / selects / i18n / storage / audio 拆分至 `src/ui/`
 - [x] ESLint + Prettier + husky pre-commit（lint-staged）
 - [x] GitHub Pages 自动发布（push main 即部署）
-- [ ] 表现层拆分：`legacy/game.js` 剩余部分 → `src/ui/`（selects / renderer / input / game-state）
+- [ ] 表现层拆分：`legacy/game.js` 剩余部分 → `src/ui/`（renderer / input / game-state，需先收拢共享状态）
 
 ## 部署
 

@@ -6,6 +6,7 @@ import { normalizeSeed } from "../core/generator";
 import { solve as solveCore } from "../core/solver";
 import { solveAsync } from "../worker/solver-client";
 import { generateAsync } from "../worker/generator-client";
+import { closeStyledSelect, refreshStyledSelect, isSelectOpen } from "../ui/selects";
 import {
   createSolidChamferedBoxGeometry,
   createArchitecturalGrainTexture,
@@ -32,141 +33,7 @@ const THREE = { ...ThreeModule, OrbitControls };
     if (!I18N[currentLang]) currentLang = "zh";
     const t = () => I18N[currentLang];
 
-    /**
-     * ============================================================================
-     * 1b. 自绘下拉菜单
-     * 原生 <select> 的弹出列表由操作系统渲染，CSS 无法改圆角/配色/行高。
-     * 这里保留原生 select 作为数据与 change 事件源，另建 button + listbox 承担视觉交互。
-     * ============================================================================
-     */
-    const STYLED_SELECTS = [
-      { id: "level-select", face: "level-face", menu: "level-menu" },
-      { id: "difficulty-select", face: "difficulty-face", menu: "difficulty-menu" }
-    ];
-    let openStyledSelect = null;
-    let settingsOpen = false;
-
-    function closeStyledSelect() {
-      if (!openStyledSelect) return;
-      openStyledSelect.shell.classList.remove("open");
-      openStyledSelect.face.setAttribute("aria-expanded", "false");
-      openStyledSelect.menu.setAttribute("aria-hidden", "true");
-      if (openStyledSelect.island) openStyledSelect.island.classList.remove("menu-open");
-      openStyledSelect = null;
-    }
-
-    function refreshStyledSelect(id) {
-      const cfg = STYLED_SELECTS.find(c => c.id === id);
-      if (!cfg) return;
-      const native = document.getElementById(id);
-      const face = document.getElementById(cfg.face);
-      const menu = document.getElementById(cfg.menu);
-      if (!native || !face || !menu) return;
-
-      const opts = native.options || [];
-      menu.innerHTML = "";
-      for (let i = 0; i < opts.length; i++) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "select-option" + (i === native.selectedIndex ? " selected" : "");
-        btn.setAttribute("role", "option");
-        btn.setAttribute("aria-selected", i === native.selectedIndex ? "true" : "false");
-        btn.textContent = opts[i].textContent;
-        btn.addEventListener("click", () => {
-          native.selectedIndex = i;
-          native.dispatchEvent(new Event("change", { bubbles: true }));
-          closeStyledSelect();
-          face.focus();
-        });
-        menu.appendChild(btn);
-      }
-
-      const cur = opts[native.selectedIndex];
-      face.textContent = cur ? cur.textContent : "";
-      face.title = face.textContent;
-      const aria = native.getAttribute("aria-label");
-      if (aria) face.setAttribute("aria-label", aria);
-    }
-
-    function openStyledMenu(cfg, shell, face, menu) {
-      closeStyledSelect();
-      refreshStyledSelect(cfg.id);
-      shell.classList.add("open");
-      face.setAttribute("aria-expanded", "true");
-      menu.setAttribute("aria-hidden", "false");
-      const island = shell.closest ? shell.closest(".hud-island") : shell.parentElement;
-      if (island) island.classList.add("menu-open");
-      openStyledSelect = { shell, face, menu, id: cfg.id, island };
-      const items = menu.querySelectorAll(".select-option");
-      const first = items.length ? items[0] : null;
-      if (first && first.focus) first.focus();
-    }
-
-    function initStyledSelects() {
-      STYLED_SELECTS.forEach(cfg => {
-        const native = document.getElementById(cfg.id);
-        const face = document.getElementById(cfg.face);
-        const menu = document.getElementById(cfg.menu);
-        if (!native || !face || !menu) return;
-        const shell = face.parentElement;
-        native.tabIndex = -1;
-        native.setAttribute("aria-hidden", "true");
-        face.setAttribute("aria-haspopup", "listbox");
-        face.setAttribute("aria-expanded", "false");
-
-        face.addEventListener("click", (e) => {
-          if (e && e.stopPropagation) e.stopPropagation();
-          if (openStyledSelect && openStyledSelect.shell === shell) { closeStyledSelect(); return; }
-          openStyledMenu(cfg, shell, face, menu);
-        });
-
-        face.addEventListener("keydown", (e) => {
-          if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            if (e.stopPropagation) e.stopPropagation();
-            if (!openStyledSelect) openStyledMenu(cfg, shell, face, menu);
-          } else if (e.key === "Escape") {
-            if (e.stopPropagation) e.stopPropagation();
-            closeStyledSelect();
-          }
-        });
-
-        menu.addEventListener("keydown", (e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            if (e.stopPropagation) e.stopPropagation();
-            closeStyledSelect();
-            face.focus();
-            return;
-          }
-          const items = Array.prototype.slice.call(menu.querySelectorAll(".select-option"));
-          const idx = items.indexOf(document.activeElement);
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            if (e.stopPropagation) e.stopPropagation();
-            const next = e.key === "ArrowDown"
-              ? Math.min(items.length - 1, idx + 1)
-              : Math.max(0, idx < 0 ? 0 : idx - 1);
-            if (items[next]) items[next].focus();
-          } else if ((e.key === "Enter" || e.key === " ") && idx >= 0) {
-            e.preventDefault();
-            if (e.stopPropagation) e.stopPropagation();
-            items[idx].click();
-          }
-        });
-
-        native.addEventListener("change", () => refreshStyledSelect(cfg.id));
-        refreshStyledSelect(cfg.id);
-      });
-
-      document.addEventListener("pointerdown", (e) => {
-        if (!openStyledSelect) return;
-        const shell = openStyledSelect.shell;
-        if (!shell.contains || !shell.contains(e.target)) closeStyledSelect();
-      });
-      window.addEventListener("resize", closeStyledSelect);
-    }
-    initStyledSelects();
+    let settingsOpen = false; // 设置面板开关（与下拉组件无关，见第 11 节）
 
     /**
      * ============================================================================
@@ -182,7 +49,6 @@ const THREE = { ...ThreeModule, OrbitControls };
      * ============================================================================
      */
 
-    /**
     // 求解器已迁移至 src/core/solver.ts（经 src/worker/solver-client 在 Web Worker 中调用），
     // 此处不再保留内嵌副本；重力沉降复用 src/core/physics.ts 的 settleGravity。
 
@@ -1717,7 +1583,7 @@ const THREE = { ...ThreeModule, OrbitControls };
       window.addEventListener("keydown", (e) => {
         if (document.activeElement && document.activeElement.id === "seed-input") return;
         // 自绘下拉展开时屏蔽游戏快捷键，避免按 R/Z/X 误触重置等功能
-        if (openStyledSelect) {
+        if (isSelectOpen()) {
           if (e.key === "Escape") closeStyledSelect();
           return;
         }

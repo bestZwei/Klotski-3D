@@ -44,6 +44,18 @@ try {
   await page.waitForTimeout(1200);
 
   await page.click("#btn-settings");
+  await page.waitForTimeout(300);
+
+  // 自绘下拉组件回归检查（面板打开后）：点击 face 能展开菜单，点击选项能关闭菜单
+  await page.click("#level-face");
+  await page.waitForSelector(".select-shell.open", { timeout: 5000 });
+  const menuOptionCount = await page.locator(".select-menu .select-option").count();
+  if (menuOptionCount < 1) errors.push(`level menu empty (${menuOptionCount} options)`);
+  await page.click(".select-menu .select-option");
+  await page.waitForTimeout(200);
+  const shellOpen = await page.locator(".select-shell.open").count();
+  if (shellOpen !== 0) errors.push("select menu did not close after option click");
+
   await page.fill("#seed-input", "73Y89Y");
   await page.click("#btn-random");
 
