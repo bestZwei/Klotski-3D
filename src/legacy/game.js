@@ -192,8 +192,12 @@ const THREE = { ...ThreeModule, OrbitControls };
 
       function getResponsiveCameraScale() {
         const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-        // 竖屏时拉近相机，减少上下大片留白；上限经截图走查校准
-        return aspect < 0.85 ? Math.min(1.72, 1.05 / Math.max(0.52, aspect)) : 1.0;
+        // 竖屏缩放：以 375x667（aspect≈0.56）实测 sc≈1.05 为满宽基准，
+        // 更窄的屏幕按比例拉远防裁切；接近正方形时不缩放。sc 乘在相机距离上（越大越远）。
+        const base = aspect < 0.85 ? Math.min(1.55, Math.max(1.0, 0.59 / aspect)) : 1.0;
+        // 走查调参钩子：?cam-scale=1.1 覆盖竖屏缩放，便于实证校准
+        const override = Number(new URLSearchParams(window.location.search).get("cam-scale"));
+        return Number.isFinite(override) && override > 0.3 && override < 3 ? override : base;
       }
 
       function formatTime(sec) {
@@ -1616,20 +1620,81 @@ const THREE = { ...ThreeModule, OrbitControls };
         settingsBadge.hidden = !active;
       }
 
-      // 桌面端右侧抽屉打开时，把棋盘渲染视口左移，使其在剩余区域内居中而不是被遮住
-      function applyDrawerViewOffset(open) {
-        if (open && window.innerWidth > 640) {
-          const drawerW = Math.min(360, window.innerWidth - 24);
-          camera.setViewOffset(
-            Math.round(window.innerWidth),
-            Math.round(window.innerHeight),
-            Math.round(drawerW / 2), 0,
-            Math.round(window.innerWidth), Math.round(window.innerHeight)
-          );
-        } else {
-          camera.clearViewOffset();
-        }
+      // 渲染视口构图偏移：
+      // 1) 桌面端设置抽屉打开 → 视口左移，棋盘在剩余区域内居中（180ms 缓动）
+      // 2) 竖屏 → 棋盘中心下移，补偿顶部 HUD 占位，让构图重心落在可用区域中央
+      let viewOffset = { x: 0, y: 0 };
+      let viewOffsetRaf = 0;
+      let drawerAvoidance = false;
+
+      function targetViewOffset() {
+        const w = window.innerWidth;
+        const h = Math.max(1, window.innerHeight);
+        const portrait = w / h < 0.85;
+        const x = drawerAvoidance && w > 640 ? Math.round(Math.min(360, w - 24) / 2) : 0;
+        const y = portrait && !drawerAvoidance ? -56 : 0;
+        return { x, y };
+      }
+
+      function applyViewOffsetNow(w, h) {
+        const { x, y } = viewOffset;
+        if (x === 0 && y === 0) camera.clearViewOffset();
+        else camera.setViewOffset(w, h, x, y, w, h);
         needsRender = true;
+      }
+
+      function animateViewOffset() {
+        const target = targetViewOffset();
+        const w = Math.round(window.innerWidth);
+        const h = Math.round(window.innerHeight);
+        const startX = viewOffset.x;
+        const startY = viewOffset.y;
+        const dx = target.x - startX;
+        const dy = target.y - startY;
+        if (viewOffsetRaf) cancelAnimationFrame(viewOffsetRaf);
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
+          viewOffset = target;
+          applyViewOffsetNow(w, h);
+          return;
+        }
+        const t0 = performance.now();
+        const dur = 180;
+        const step = (now) => {
+          const t = Math.min(1, (now - t0) / dur);
+          const eased = 1 - Math.pow(1 - t, 3);
+          viewOffset = { x: startX + dx * eased, y: startY + dy * eased };
+          if (t < 1) {
+            camera.setViewOffset(w, h, Math.round(viewOffset.x), Math.round(viewOffset.y), w, h);
+            needsRender = true;
+            viewOffsetRaf = requestAnimationFrame(step);
+          } else {
+            viewOffsetRaf = 0;
+            viewOffset = target;
+            applyViewOffsetNow(w, h);
+          }
+        };
+        viewOffsetRaf = requestAnimationFrame(step);
+      }
+
+      function applyDrawerViewOffset(open) {
+        drawerAvoidance = open;
+        animateViewOffset();
+      }
+
+      // 模式切换的空间反馈：FOV 轻推一记（不与 OrbitControls 用户视角冲突）
+      function cameraPulse() {
+        const baseFov = camera.fov;
+        const t0 = performance.now();
+        const dur = 320;
+        const step = (now) => {
+          const t = Math.min(1, (now - t0) / dur);
+          camera.fov = baseFov - 2.6 * Math.sin(t * Math.PI);
+          camera.updateProjectionMatrix();
+          needsRender = true;
+          if (t < 1) requestAnimationFrame(step);
+          else { camera.fov = baseFov; camera.updateProjectionMatrix(); needsRender = true; }
+        };
+        requestAnimationFrame(step);
       }
 
       function openSettingsPanel(sectionId) {
@@ -1709,6 +1774,7 @@ const THREE = { ...ThreeModule, OrbitControls };
             b.classList.toggle("active", isAct);
             b.classList.toggle("gravity-active", isAct && gameMode === "gravity");
           });
+          cameraPulse();
           loadBuiltInLevel(0);
         });
       });
@@ -1717,6 +1783,20 @@ const THREE = { ...ThreeModule, OrbitControls };
         if (e.target.value === "random") return;
         loadBuiltInLevel(Number(e.target.value));
       });
+
+      // 走查钩子：?debug-win 直接打开通关结算弹窗（不影响正常流程）
+      if (new URLSearchParams(window.location.search).has("debug-win")) {
+        window.setTimeout(() => {
+          const dict = t();
+          const par = Number(activeLevel.precomputedPar) || 4;
+          document.getElementById("win-stars").textContent = "★★★";
+          document.getElementById("win-moves").textContent = `${par}${dict.stepUnit}`;
+          document.getElementById("win-par").textContent = `${par}${dict.stepUnit}`;
+          document.getElementById("win-time").textContent = formatTime(74);
+          document.getElementById("win-modal").classList.add("open");
+          document.getElementById("btn-next-level").focus();
+        }, 900);
+      }
 
       document.getElementById("difficulty-select").addEventListener("change", (e) => {
         const val = e.target.value;

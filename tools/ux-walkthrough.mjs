@@ -46,6 +46,19 @@ await d.waitForTimeout(600);
 await d.screenshot({ path: "walk-d2-hint.png" }); // 提示状态条
 await d.close();
 
+// ---------- 通关结算（?debug-win 走查钩子） ----------
+const w = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+await w.goto(url + "?debug-win", { waitUntil: "load" });
+await w.waitForTimeout(2200);
+await w.screenshot({ path: "walk-d3-win.png" });
+await w.close();
+
+const wm = await browser.newPage({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
+await wm.goto(url + "?debug-win", { waitUntil: "load" });
+await wm.waitForTimeout(2200);
+await wm.screenshot({ path: "walk-m5-win.png" });
+await wm.close();
+
 console.log("walkthrough shots saved");
 await browser.close();
 if (process.platform === "win32")
