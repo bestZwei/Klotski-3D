@@ -458,6 +458,18 @@
     #status-toast.tutorial {
       border-color: rgba(59, 130, 100, 0.45);
       background: rgba(246, 253, 249, 0.96);
+      animation: toastBreath 2.4s ease-in-out infinite;
+    }
+
+    /* 教程进行中的状态条轻微呼吸，提示玩家当前处于引导模式 */
+    @keyframes toastBreath {
+      0%, 100% { box-shadow: 0 1px 4px rgba(44, 39, 35, 0.08); }
+      50% { box-shadow: 0 1px 10px rgba(59, 130, 100, 0.35); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .modal-card { animation: none; }
+      #status-toast.tutorial { animation: none; }
     }
 
     .mode-pill {

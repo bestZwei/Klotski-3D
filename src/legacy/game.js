@@ -1643,10 +1643,21 @@ const THREE = { ...ThreeModule, OrbitControls };
         needsRender = true;
       }
 
+      // 用户偏好减少动效时，跳过装饰性动画
+      const prefersReducedMotion =
+        typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
       function animateViewOffset() {
         const target = targetViewOffset();
         const w = Math.round(window.innerWidth);
         const h = Math.round(window.innerHeight);
+        if (prefersReducedMotion) {
+          if (viewOffsetRaf) cancelAnimationFrame(viewOffsetRaf);
+          viewOffsetRaf = 0;
+          viewOffset = target;
+          applyViewOffsetNow(w, h);
+          return;
+        }
         const startX = viewOffset.x;
         const startY = viewOffset.y;
         const dx = target.x - startX;
@@ -1683,6 +1694,7 @@ const THREE = { ...ThreeModule, OrbitControls };
 
       // 模式切换的空间反馈：FOV 轻推一记（不与 OrbitControls 用户视角冲突）
       function cameraPulse() {
+        if (prefersReducedMotion) return;
         const baseFov = camera.fov;
         const t0 = performance.now();
         const dur = 320;
@@ -1921,6 +1933,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         audio.muted = !audio.muted;
         safeSet(`${STORAGE_KEY_PREFIX}muted`, audio.muted);
         syncSoundIconUI();
+        showToast(audio.muted ? t().soundOff : t().soundOn, 1600);
       });
 
       document.querySelectorAll("#camera-presets button").forEach(btn => {
