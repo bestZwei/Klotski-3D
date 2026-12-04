@@ -1,6 +1,6 @@
 # Klotski-3D · 3D 华容道
 
-> Low Poly 风格的 3D 空间解谜游戏：把赤陶核心方块移出金色出口。经典模式 6 向自由滑动，重力模式加入方块下落机制。
+> 3D 空间滑块解谜游戏：把目标方块移出出口。经典模式 6 向自由滑动，重力模式加入方块下落机制。
 
 ![CI](https://github.com/bestzwei/Klotski-3D/actions/workflows/ci.yml/badge.svg)
 

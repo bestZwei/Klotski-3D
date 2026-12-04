@@ -185,6 +185,12 @@ const THREE = { ...ThreeModule, OrbitControls };
       const isNarrowUI = () => window.innerWidth <= 640;
       const defaultTipText = () => {
         const d = t();
+        // 教学关：常驻提示即游戏目标，让"要干什么"始终可见
+        if (tutorialActive) {
+          return isNarrowUI()
+            ? (isGravityMode() ? d.tutGoalGravityShort : d.tutGoalClassicShort)
+            : (isGravityMode() ? d.tutGoalGravity : d.tutGoalClassic);
+        }
         return isNarrowUI()
           ? (isGravityMode() ? d.defaultTipGravityShort : d.defaultTipClassicShort)
           : (isGravityMode() ? d.defaultTipGravity : d.defaultTipClassic);
@@ -269,7 +275,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         }
         const dict = t();
         const modeTag = activeLevel.tutorialType === "c01" ? dict.tutClassicTag : dict.tutGravityTag;
-        const msg = (isNarrowUI() ? dict.tutStepMsgShort : dict.tutStepMsg)(
+        const stepMsg = (isNarrowUI() ? dict.tutStepMsgShort : dict.tutStepMsg)(
           modeTag,
           stepIdx + 1,
           pathTable.length,
@@ -277,6 +283,11 @@ const THREE = { ...ThreeModule, OrbitControls };
           dirToText(expected.dir),
           expected.steps
         );
+        // 第一步消息带上游戏目标，让"要干什么"在教学开始就说清楚
+        const goalText = isNarrowUI()
+          ? (isGravityMode() ? dict.tutGoalGravityShort : dict.tutGoalClassicShort)
+          : (isGravityMode() ? dict.tutGoalGravity : dict.tutGoalClassic);
+        const msg = stepIdx === 0 ? `${goalText} · ${stepMsg}` : stepMsg;
         showToast(msg, 0, "tutorial");
         return true;
       }
@@ -567,11 +578,20 @@ const THREE = { ...ThreeModule, OrbitControls };
 
         const arrowGeom = new THREE.ConeGeometry(0.14, 0.26, 3);
         arrowGeom.rotateX(Math.PI / 2);
+        // 出口方向箭头：关闭深度测试并置于最高渲染序，作为悬浮标记浮在所有方块之上，避免与几何穿插
         const arrowMesh = new THREE.Mesh(
           arrowGeom,
-          new THREE.MeshBasicMaterial({ color: 0xd99b26, transparent: true, opacity: 0.85, depthWrite: false })
+          new THREE.MeshBasicMaterial({
+            color: 0xd99b26,
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false,
+            depthTest: false
+          })
         );
-        arrowMesh.position.set(0, -openH / 2 + 0.03, frameZ + 0.28);
+        arrowMesh.renderOrder = 999;
+        // 置于门框开口正中，指向出口方向；深度测试关闭使其始终浮于方块之上
+        arrowMesh.position.set(0, 0, frameZ + 0.3);
 
         archGroup.add(leftBar, rightBar, topBar, sillBar, arrowMesh);
         boardGroup.add(archGroup);
