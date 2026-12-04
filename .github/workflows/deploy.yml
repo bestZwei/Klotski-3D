@@ -29,7 +29,9 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        # 用 npm install 而非 npm ci：lockfile 在 Windows 上生成时缺少 Linux/macOS
+        # 原生可选依赖的解析块（npm/cli#4828），npm ci 会缺 esbuild/rollup 平台二进制
+        run: npm install
 
       - name: Build (base = repo name for project pages)
         run: npx vite build --base "/${{ github.event.repository.name }}/"
