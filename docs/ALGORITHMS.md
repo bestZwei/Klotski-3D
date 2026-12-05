@@ -119,6 +119,7 @@ canMove(blocks, grid, block, dir, steps=1, gravity=false): boolean
 - **阶段 1：严格无权 BFS**。首次命中目标即全局最优，返回 `exact: true`。
 - **阶段 2：加权 A\***。BFS 预算耗尽后启用，返回可行但**不保证最优**的解，`exact: false`。
 - `bfsOnly = true` 时跳过阶段 2，触顶直接返回 `null`——供生成器校准 par，杜绝用次优解冒充精确解。
+- `astarOnly = true` 时跳过阶段 1，直接进入加权 A\*——供生成器处理深盘面，快速拿到可行解（`exact: false`）。
 
 ### 3.2 状态编码与同形块规范化
 
@@ -160,16 +161,17 @@ FIFO 队列用 `head` 游标遍历状态池（solver.ts:321-342）。BFS 按步�
 
 ### 3.6 缓存与预算门控
 
-`levelId !== "tmp"` 时启用单槽缓存（solver.ts:90-95）。缓存键包含：模式、levelId、起始状态键、状态上限、时间预算、`noDeadline`、`bfsOnly`。**预算参数必须进键**——否则短预算超时的 `null` 会被长预算调用误命中，误判无解。生成器调用一律用 `levelId: "tmp"` 绕过缓存。
+`levelId !== "tmp"` 时启用单槽缓存（solver.ts:90-95）。缓存键包含：模式、levelId、起始状态键、状态上限、时间预算、`noDeadline`、`bfsOnly`、`astarOnly`。**预算参数必须进键**——否则短预算超时的 `null` 会被长预算调用误命中，误判无解。生成器调用一律用 `levelId: "tmp"` 绕过缓存。
 
 预算参数语义：
 
-| 参数           | 默认值  | 作用                                   |
-| -------------- | ------- | -------------------------------------- |
-| `maxStates`    | 140,000 | 状态池上限；`ensurePools` 会取 `≤1.2M` |
-| `timeBudgetMs` | 200     | 墙钟熔断（UI 提示调用设为 600）        |
-| `noDeadline`   | false   | true 时忽略墙钟，只看状态数            |
-| `bfsOnly`      | false   | true 时触顶返回 null，不降级           |
+| 参数           | 默认值  | 作用                                           |
+| -------------- | ------- | ---------------------------------------------- |
+| `maxStates`    | 140,000 | 状态池上限；`ensurePools` 会取 `≤1.2M`         |
+| `timeBudgetMs` | 200     | 墙钟熔断（UI 提示调用设为 600）                |
+| `noDeadline`   | false   | true 时忽略墙钟，只看状态数                    |
+| `bfsOnly`      | false   | true 时触顶返回 null，不降级                   |
+| `astarOnly`    | false   | true 时跳过 BFS，直接加权 A\*（`exact=false`） |
 
 ---
 
@@ -183,18 +185,20 @@ FIFO 队列用 `head` 游标遍历状态池（solver.ts:321-342）。BFS 按步�
 
 生成路径按 `mode:difficulty:seed#attempt` 播种，**每个 attempt 独立 PRNG**。生成过程不调用 `Math.random`（仅空种子时生成种子码会用），因此**同种子同盘面完全确定**。
 
-### 4.2 经典模式：口袋雕刻 + 反向漫步
+### 4.2 经典模式：距离档位 + 远端走廊 + 浅层搅动
 
-`generateClassicLevel`（generator.ts:124）：
+旧版只把目标块放在出口旁边，3×3 面上 2×2 核心只有 4 个合法位置，最大曼哈顿距离只有 2，所以“长途突围”在几何上就不可能。新版 `generateClassicLevel`（generator.ts）改为：
 
-1. **选网格与出口**：按难度取网格（easy 3×3×3；medium/hard 3×3×4 或 4×3×3）；72% 概率出口在 +z 面，否则 +x 面；出口位置在边界随机。
-2. **L 型口袋**：目标块初始放在出口位置；从其相邻位置选一个"远离方向"，把目标块大小的一片格子标为预留空腔（`-1`）。再在空腔边界随机挑 2–3 格加入口袋，形成 L 形空腔。
-3. **填块**：把剩余空格洗牌后，用小方块（1×1×1、1×2×1、2×1×1、1×1×2）和大板（2×1×2 等）逐个填充，保证不重叠、不越界。
-4. **反向漫步**（generator.ts:341-442）：从"目标块已在出口"的可解局面出发，随机执行合法移动，**故意让目标块远离出口**（权重 ×3.5），让其他块进入出口区域（权重 ×2.5），并避开已访问状态。每步按评分
-   `rank = 目标块距离×4 + 出口阻挡块数×3 + 步数×0.25`
-   记录"最好"快照。因为从可解状态反向走，快照必然可解。
-5. **精确校准**：对最佳快照调用 `solve(..., { noDeadline: true, bfsOnly: true })`；只有 `sol.exact` 才接受，`precomputedPar = sol.moves.length`。若 par 达到 `minPar` 立即返回，否则保留 par 最高者作为回退候选。
-6. 最多尝试 `maxTry` 次（easy 16 / medium 20 / hard 12）。
+1. **选网格与出口**：easy `4×3×3 / 3×3×4`；medium `4×4×3 / 4×3×4`；hard `5×4×3 / 4×4×3`。出口可在出口面任意位置，**60% 靠边、40% 均匀**——靠边偏置保证远距目标有足够空间。
+2. **采样目标距离**：枚举核心所有合法位置，算到出口的曼哈顿距离上限 `maxDist`；按难度权重采样目标距离。权重表 `CLASSIC_DIST_WEIGHTS` 的每一档都保留近/中/远，只是 easy 偏近、hard 偏远，所以同一难度内也会“有时近、有时远”。
+3. **选远端起点**：在 `|d - target| ≤ 1` 的位置中随机选；`target ≥ 2` 优先选不与出口体积重叠的位置，`target ≥ 3` 优先选至少两个轴不同的位置，保证走廊至少有一次转向。
+4. **雕刻核心走廊**：随机轴序，从起点到出口逐格移动核心，把沿途核心体积全部标为 `-1`；出口格保留为 `1`。这条走廊是**物理上真实可行**的，不是只把距离算大。
+5. **口袋与填块**：走廊边界随机再开 2–4 格口袋；剩余格子用 1–4 格方块填充，总块数上限 `MAX_SOLVER_BLOCKS = 24`。
+6. **精确校准（浅层）**：先解“走廊全空”的初始盘面——它一定可解且通常只有 2–4 步，BFS 很快拿到 `exact par`。easy 档位再把 1–2 个障碍推进出口做浅层加难，仍然只接受精确解；因此 **easy 的 par 始终精确**。
+7. **深盘面**：medium/hard 走 10–12 步短程反向漫步——核心锁死（权重 ×0.05），障碍往走廊/出口赶（进出口 ×3、进走廊 ×1.8），保留评分最高的 3 个快照；前 2 个用 `astarOnly` 加权 A\* 求可行解。
+8. **选优**：同时校验距离档位（`|dist-target| ≤ 1`）、核心移动次数（`dist ≥ 3` 时 medium/hard 要求 ≥2）、`minPar`；满足即返回，否则保留综合分最高者。easy 只返回精确解；medium/hard 深盘面允许 `parIsExact = false`，UI 用“参考”标签承接。
+
+**为什么深盘面必须用 A\***：走廊把解深度从 5–8 步推到 10 步以上，严格 BFS 的状态数按分支因子指数增长；实测 4×4×3、22 块、距离 5 的盘面在 30 万状态内仍可能找不到解。加权 A\* 用“目标块到出口距离 + 出口通道阻挡数”启发，几十毫秒就能给出可行路径。代价是 par 可能不是最优，因此 `parIsExact` 必须如实标记。
 
 ### 4.3 重力模式：支撑结构 + 沉降漫步
 
@@ -210,21 +214,24 @@ FIFO 队列用 `head` 游标遍历状态池（solver.ts:321-342）。BFS 按步�
 
 | 模式    | 难度   | 网格          | 漫步步数 | minPar | maxTry | BFS 上限 |
 | ------- | ------ | ------------- | -------- | ------ | ------ | -------- |
-| classic | easy   | 3×3×3         | 28       | 4      | 16     | 40k      |
-| classic | medium | 3×3×4 / 4×3×3 | 44       | 6      | 20     | 40k      |
-| classic | hard   | 3×3×4 / 4×3×3 | 64       | 8      | 12     | 40k      |
+| classic | easy   | 4×3×3 / 3×3×4 | 10       | 4      | 10     | 40k      |
+| classic | medium | 4×4×3 / 4×3×4 | 10       | 6      | 8      | 50k      |
+| classic | hard   | 5×4×3 / 4×4×3 | 12       | 8      | 8      | 50k      |
 | gravity | easy   | 3×3×3         | 28       | 4      | 12     | 80k      |
 | gravity | medium | 3×3×4 / 4×3×3 | 40       | 6      | 14     | 120k     |
 | gravity | hard   | 4×3×3 / 4×3×4 | 54       | 8      | 16     | 150k     |
 
 **洗牌注意**：曾用 `[...pool].sort(() => rng()-0.5)` 洗牌，这是非法比较器（不满足传递性，且 JS 引擎排序实现不同会产生不同结果）。现改为 Fisher-Yates（generator.ts:281），保证跨引擎确定性。
 
-### 4.5 为什么生成的关卡一定合法、有解、par 精确
+### 4.5 合法性、可解性与 par 语义
 
-- **合法**：放置阶段逐格检查占用与边界；候选校准前调用 `findOverlap` 过滤。
-- **有解**：初始局面（目标块在出口 / 未被堵死的快照）可解，反向漫步只沿合法移动走，因此每个快照可解。
-- **par 精确**：只接受 `bfsOnly + noDeadline` 的严格 BFS 结果，`exact` 必为 true；若求解失败则丢弃该候选。
-- **实测**：两模式 × 三难度 × 15 种子 = 90 局，无重叠、无越界、par 与独立 BFS 重算完全一致，失败 0。
+- **合法**：放置阶段逐格检查占用与边界；候选校准前调用 `findOverlap` 过滤；块数不超过 `MAX_SOLVER_BLOCKS`。
+- **有解**：初始盘面有一条从核心起点到出口的完整走廊，必然可解；推障碍和反向漫步都只走合法移动，因此每个快照可解；A\* 返回的是一条真实可回放的路径。
+- **par 精确性**：
+  - easy：只接受 `bfsOnly + noDeadline` 的严格 BFS 结果，`parIsExact = true`。
+  - medium/hard：浅层初始盘面仍用严格 BFS；深盘面用加权 A\*，`parIsExact = false`，`precomputedPar` 是**可达上界**，UI 显示“参考”。
+- **实测（20 种子/难度）**：easy 距离 1–5、平均 2.70，20/20 精确 par，平均生成 36ms；medium 距离 2–5、平均 3.60，平均生成 293ms；hard 距离 3–5、平均 4.15，平均生成 578ms。最坏单局约 2.1s，失败 0。
+- **回归验证**：`tests/generator.test.ts` 对每局重解并回放；`tests/solver.invariants.test.ts` 用独立 BFS oracle 交叉验证 easy 的精确 par。
 
 ---
 
@@ -267,35 +274,36 @@ FIFO 队列用 `head` 游标遍历状态池（solver.ts:321-342）。BFS 按步�
 这些不是当前 bug，但在扩展功能时需要留意：
 
 1. **出口判定只看坐标**：`core.pos == exit.pos`，未校验 `exit.size/dir`。现有关卡二者恒一致。
-2. **求解器占用网格固定 64 格**（solver.ts:27）：网格体积 >64 时越界写被静默丢弃，碰撞检测失效。现有关卡最大 48 格。
-3. **A\* 启发不可采纳**：`exact=false` 的解只保证可行，不能当 par 展示。
+2. **求解器占用网格固定 64 格**（solver.ts:27）：网格体积 >64 时越界写被静默丢弃，碰撞检测失效。现有关卡最大 60 格（5×4×3），仍留 4 格余量。
+3. **A\* 启发不可采纳**：`exact=false` 的解只保证可行，不能当最优 par 展示；生成器把它的长度作为参考上界，UI 用“参考”标签承接。
 4. **重力 hard 的抬升代码不可达**：`liftY` 要求 `GY >= 4`，但 hard 网格 GY 恒为 3，双层支撑分支永不触发。
-5. **生成器回退候选不校验 minPar**：部分种子可能产生 par=1/2 的 "hard" 关（par 仍精确）。
-6. **经典模式目标块离出口较近**：棋盘小（3×3×3～4×3×4），目标块物理上最多移动 4–5 格；实测 60 局中 38 局目标块仅离出口 1 格、22 局 2 格，难度主要来自挪挡路块（平均每局 3.6–6.5 步）而非目标块长途移动。重力模式目标块平均移动 2.5–4.3 步，观感不同。
-7. **`canMoveOffset` 与 `canMove` 重复**：需保持同步，建议未来统一为同一实现。
-8. **教学关判定**：`evaluateStaticTutorial` 逐条比对实际执行动作前缀，撤销会同步回退 trace。
+5. **生成器回退候选不校验 minPar**：easy 可能返回 par=2/3 的关（par 仍精确），medium/hard 的参考 par 可能低于 `minPar`。
+6. **经典模式长距离局可能是参考 par**：走廊把解深度推高后，严格 BFS 的状态数会指数爆炸；medium/hard 的深盘面改用加权 A\*，`parIsExact=false`。如果必须保证最优 par，只能缩回短距离棋盘，二者不可兼得。
+7. **经典模式最大网格 5×4×3**：4×4×4 及更大的盘面在 24 块上限下 BFS/A\* 都明显变慢，暂不纳入随机生成。
+8. **`canMoveOffset` 与 `canMove` 重复**：需保持同步，建议未来统一为同一实现。
+9. **教学关判定**：`evaluateStaticTutorial` 逐条比对实际执行动作前缀，撤销会同步回退 trace。
 
 ---
 
 ## 8. 原理—测试映射总表
 
-| 原理                                                     | 检查文件                          |
-| -------------------------------------------------------- | --------------------------------- |
-| AABB 重叠 / 越界 / 自身放行                              | `tests/physics.test.ts`           |
-| 滑动分解（多格 ⇔ 逐格合法）                              | `tests/physics.test.ts`           |
-| 重力方向约束 / 沉降 / 支撑 / 顺序                        | `tests/physics.test.ts`           |
-| 占用网格索引一致性                                       | `tests/physics.test.ts`           |
-| 内置关卡合法性 / 教学路径回放                            | `tests/levels.test.ts`            |
-| 全部内置关 par 与求解器一致                              | `tests/solver.test.ts`            |
-| 无解不得编造解 / 起点在出口返回空解                      | `tests/solver.invariants.test.ts` |
-| 解的多格滑动可分解且仍达出口                             | `tests/solver.invariants.test.ts` |
-| 求解确定性                                               | `tests/solver.invariants.test.ts` |
-| **BFS 最优性（独立朴素 BFS 交叉验证）**                  | `tests/solver.invariants.test.ts` |
-| 重力沉降语义一致性（oracle 用 `settleGravity`）          | `tests/solver.invariants.test.ts` |
-| 预算门控：`bfsOnly` 触顶返回 null / A\* 兜底 exact=false | `tests/solver.invariants.test.ts` |
-| 生成器：无重叠 / 界内 / par 精确且可回放                 | `tests/generator.test.ts`         |
-| 种子确定性与脏种子规范化                                 | `tests/generator.test.ts`         |
-| 大规模种子压力（默认跳过，`STRESS=1` 启用）              | `tests/generator.stress.test.ts`  |
-| 真实浏览器端到端（生成 + 提示）                          | `tools/e2e-smoke.mjs`             |
+| 原理                                                                            | 检查文件                          |
+| ------------------------------------------------------------------------------- | --------------------------------- |
+| AABB 重叠 / 越界 / 自身放行                                                     | `tests/physics.test.ts`           |
+| 滑动分解（多格 ⇔ 逐格合法）                                                     | `tests/physics.test.ts`           |
+| 重力方向约束 / 沉降 / 支撑 / 顺序                                               | `tests/physics.test.ts`           |
+| 占用网格索引一致性                                                              | `tests/physics.test.ts`           |
+| 内置关卡合法性 / 教学路径回放                                                   | `tests/levels.test.ts`            |
+| 全部内置关 par 与求解器一致                                                     | `tests/solver.test.ts`            |
+| 无解不得编造解 / 起点在出口返回空解                                             | `tests/solver.invariants.test.ts` |
+| 解的多格滑动可分解且仍达出口                                                    | `tests/solver.invariants.test.ts` |
+| 求解确定性                                                                      | `tests/solver.invariants.test.ts` |
+| **BFS 最优性（独立朴素 BFS 交叉验证）**                                         | `tests/solver.invariants.test.ts` |
+| 重力沉降语义一致性（oracle 用 `settleGravity`）                                 | `tests/solver.invariants.test.ts` |
+| 预算门控：`bfsOnly` 触顶返回 null / `astarOnly` 跳过 BFS / A\* 兜底 exact=false | `tests/solver.invariants.test.ts` |
+| 生成器：无重叠 / 界内 / 可解且可回放；easy 精确 par                             | `tests/generator.test.ts`         |
+| 种子确定性与脏种子规范化                                                        | `tests/generator.test.ts`         |
+| 大规模种子压力（默认跳过，`STRESS=1` 启用）                                     | `tests/generator.stress.test.ts`  |
+| 真实浏览器端到端（生成 + 提示）                                                 | `tools/e2e-smoke.mjs`             |
 
 **关于独立 oracle**：`tests/solver.invariants.test.ts` 内实现了一个与位压缩求解器完全无关的朴素 BFS（普通对象状态 + 字符串键），对内置小关卡和随机 easy 关卡断言 `solver.par == oracle 最短步数 == 声明 par`。这是"`exact=true` 即真实最优"的独立证明，而不是求解器自证。

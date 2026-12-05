@@ -248,4 +248,19 @@ describe("solver 原理：预算与降级门控", () => {
     }
     // 若 null（池太小连可行解都没找到），同样是合法结果，不与健全性冲突
   });
+
+  it("astarOnly=true 跳过 BFS，直接返回可行解", () => {
+    const level = CLASSIC_LEVELS.find((l) => l.precomputedPar >= 8);
+    expect(level).toBeDefined();
+    const result = solve(level!.grid, level!.blocks, level!.exit, {
+      maxStates: 30_000,
+      timeBudgetMs: 5_000,
+      levelId: "astar-only",
+      astarOnly: true,
+      noDeadline: true
+    });
+    expect(result).not.toBeNull();
+    expect(result!.exact).toBe(false);
+    replayAndCheck({ ...level!, id: `${level!.id}#astar-only` }, result!.moves);
+  });
 });

@@ -55,6 +55,8 @@ export interface SolveOptions {
   noDeadline?: boolean;
   /** true 时只跑精确 BFS，触顶即返回 null，不回退加权 A*（生成器校准用）。 */
   bfsOnly?: boolean;
+  /** true 时跳过 BFS，直接跑加权 A*；用于深盘面快速拿可行解，结果 exact=false。 */
+  astarOnly?: boolean;
 }
 
 export const MAX_SOLVER_BLOCKS = 24;

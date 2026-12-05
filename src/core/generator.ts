@@ -1,7 +1,8 @@
 import { cloneBlocks, findOverlap, settleGravity } from "./physics";
 import { PALETTE } from "./levels.generated";
 import { solve } from "./solver";
-import type { BlockDef, Difficulty, ExitDef, GameMode, Level, Vec3 } from "./types";
+import { MAX_SOLVER_BLOCKS } from "./types";
+import type { BlockDef, Difficulty, ExitDef, GameMode, Level, SolveResult, Vec3 } from "./types";
 
 const SEED_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -54,7 +55,59 @@ interface ClassicParams {
   walkSteps: number;
   minPar: number;
   maxTry: number;
+  bfsCap: number;
+  minCoreMoves: number;
+  extraPocket: number;
 }
+
+const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
+  easy: {
+    grids: [
+      [4, 3, 3],
+      [3, 3, 4]
+    ],
+    walkSteps: 10,
+    minPar: 4,
+    maxTry: 10,
+    bfsCap: 40000,
+    minCoreMoves: 1,
+    extraPocket: 3
+  },
+  medium: {
+    grids: [
+      [4, 4, 3],
+      [4, 3, 4]
+    ],
+    walkSteps: 10,
+    minPar: 6,
+    maxTry: 8,
+    bfsCap: 50000,
+    minCoreMoves: 2,
+    extraPocket: 3
+  },
+  hard: {
+    grids: [
+      [5, 4, 3],
+      [4, 4, 3]
+    ],
+    walkSteps: 12,
+    minPar: 8,
+    maxTry: 8,
+    bfsCap: 50000,
+    minCoreMoves: 2,
+    extraPocket: 4
+  }
+};
+
+/**
+ * 距离档位权重：下标 0 表示距离 1。
+ * 同一难度内同时保留近距、中距、远距，避免所有局都贴在门口。
+ */
+const CLASSIC_DIST_WEIGHTS: Record<Difficulty, readonly number[]> = {
+  easy: [0.3, 0.3, 0.22, 0.12, 0.04, 0.02],
+  medium: [0.12, 0.2, 0.28, 0.24, 0.12, 0.04],
+  hard: [0.05, 0.1, 0.2, 0.28, 0.22, 0.15]
+};
 
 interface GravityParams {
   grids: Vec3[];
@@ -64,28 +117,6 @@ interface GravityParams {
   maxTry: number;
   bfsCap: number;
 }
-
-const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
-  easy: { grids: [[3, 3, 3]], walkSteps: 28, minPar: 4, maxTry: 16 },
-  medium: {
-    grids: [
-      [3, 3, 4],
-      [4, 3, 3]
-    ],
-    walkSteps: 44,
-    minPar: 6,
-    maxTry: 20
-  },
-  hard: {
-    grids: [
-      [3, 3, 4],
-      [4, 3, 3]
-    ],
-    walkSteps: 64,
-    minPar: 8,
-    maxTry: 12
-  }
-};
 
 const GRAVITY_PARAMS: Record<Difficulty, GravityParams> = {
   easy: { grids: [[3, 3, 3]], extra: 3, walkSteps: 28, minPar: 4, maxTry: 12, bfsCap: 80000 },
@@ -120,32 +151,225 @@ interface WalkCandidate {
   weight: number;
 }
 
-/** 经典模式：L 型口袋雕刻 + 状态去重反向漫步 + 精确解校准。 */
+function manhattan(a: Vec3, b: Vec3): number {
+  return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+}
+
+function boxesOverlap(aPos: Vec3, aSize: Vec3, bPos: Vec3, bSize: Vec3): boolean {
+  return (
+    aPos[0] < bPos[0] + bSize[0] &&
+    aPos[0] + aSize[0] > bPos[0] &&
+    aPos[1] < bPos[1] + bSize[1] &&
+    aPos[1] + aSize[1] > bPos[1] &&
+    aPos[2] < bPos[2] + bSize[2] &&
+    aPos[2] + aSize[2] > bPos[2]
+  );
+}
+
+function listCorePositions(grid: Vec3, size: Vec3): Vec3[] {
+  const out: Vec3[] = [];
+  for (let x = 0; x <= grid[0] - size[0]; x++) {
+    for (let y = 0; y <= grid[1] - size[1]; y++) {
+      for (let z = 0; z <= grid[2] - size[2]; z++) {
+        out.push([x, y, z]);
+      }
+    }
+  }
+  return out;
+}
+
+function markCoreVolume(occ: Int8Array, grid: Vec3, pos: Vec3, size: Vec3, value: number): void {
+  const [GX, GY] = grid;
+  const idxOf = (x: number, y: number, z: number): number => x + GX * (y + GY * z);
+  for (let dx = 0; dx < size[0]; dx++) {
+    for (let dy = 0; dy < size[1]; dy++) {
+      for (let dz = 0; dz < size[2]; dz++) {
+        occ[idxOf(pos[0] + dx, pos[1] + dy, pos[2] + dz)] = value;
+      }
+    }
+  }
+}
+
+/** 沿随机轴序把核心从 from 移到 to，沿途核心体积全部标记为空腔，保证路径真实可行。 */
+function carveCorePath(
+  occ: Int8Array,
+  grid: Vec3,
+  size: Vec3,
+  from: Vec3,
+  to: Vec3,
+  rng: () => number
+): void {
+  const axes = [0, 1, 2];
+  for (let i = axes.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [axes[i], axes[j]] = [axes[j], axes[i]];
+  }
+  const cur: Vec3 = [...from];
+  markCoreVolume(occ, grid, cur, size, -1);
+  for (const axis of axes) {
+    const step = to[axis] > cur[axis] ? 1 : -1;
+    while (cur[axis] !== to[axis]) {
+      cur[axis] += step;
+      markCoreVolume(occ, grid, cur, size, -1);
+    }
+  }
+}
+
+function countExitBlockers(blocks: readonly BlockDef[], exitPos: Vec3, exitSize: Vec3): number {
+  let count = 0;
+  for (let i = 1; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (boxesOverlap(b.pos, b.size, exitPos, exitSize)) count++;
+  }
+  return count;
+}
+
+function blockTouchesMaskAt(pos: Vec3, size: Vec3, mask: Uint8Array, grid: Vec3): boolean {
+  const [GX, GY] = grid;
+  const idxOf = (x: number, y: number, z: number): number => x + GX * (y + GY * z);
+  for (let dx = 0; dx < size[0]; dx++) {
+    for (let dy = 0; dy < size[1]; dy++) {
+      for (let dz = 0; dz < size[2]; dz++) {
+        if (mask[idxOf(pos[0] + dx, pos[1] + dy, pos[2] + dz)]) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function countBlocksTouchingMask(blocks: readonly BlockDef[], mask: Uint8Array, grid: Vec3): number {
+  let count = 0;
+  for (let i = 1; i < blocks.length; i++) {
+    if (blockTouchesMaskAt(blocks[i].pos, blocks[i].size, mask, grid)) count++;
+  }
+  return count;
+}
+
+function sampleTargetDistance(rng: () => number, difficulty: Difficulty, maxDist: number): number {
+  const weights = CLASSIC_DIST_WEIGHTS[difficulty];
+  const n = Math.min(maxDist, weights.length);
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += weights[i];
+  let r = rng() * sum;
+  for (let i = 0; i < n; i++) {
+    r -= weights[i];
+    if (r <= 0) return i + 1;
+  }
+  return n;
+}
+
+/** 出口面坐标：60% 靠边，40% 任意，兼顾远距走廊和出口位置多样性。 */
+function pickFaceCoord(rng: () => number, max: number): number {
+  if (max <= 0) return 0;
+  if (rng() < 0.6) return rng() < 0.5 ? 0 : max;
+  return Math.floor(rng() * (max + 1));
+}
+
+function countAxisDiff(a: Vec3, b: Vec3): number {
+  let diff = 0;
+  if (a[0] !== b[0]) diff++;
+  if (a[1] !== b[1]) diff++;
+  if (a[2] !== b[2]) diff++;
+  return diff;
+}
+
+const CLASSIC_DIRS: readonly Vec3[] = [
+  [1, 0, 0],
+  [-1, 0, 0],
+  [0, 1, 0],
+  [0, -1, 0],
+  [0, 0, 1],
+  [0, 0, -1]
+];
+
+/**
+ * 把障碍滑块推进出口区域：只做“堵门”这一种浅层加难，
+ * 解深度只增加推入次数，精确 BFS 仍能轻松校准。
+ */
+function pushBlockersIntoExit(
+  blocks: BlockDef[],
+  grid: Vec3,
+  exitPos: Vec3,
+  exitSize: Vec3,
+  count: number,
+  rng: () => number
+): number {
+  const [GX, GY, GZ] = grid;
+  let pushed = 0;
+  for (let n = 0; n < count; n++) {
+    const candidates: Array<{ i: number; dir: Vec3 }> = [];
+    for (let i = 1; i < blocks.length; i++) {
+      const b = blocks[i];
+      for (const dir of CLASSIC_DIRS) {
+        const nextPos: Vec3 = [b.pos[0] + dir[0], b.pos[1] + dir[1], b.pos[2] + dir[2]];
+        if (
+          nextPos[0] < 0 ||
+          nextPos[1] < 0 ||
+          nextPos[2] < 0 ||
+          nextPos[0] + b.size[0] > GX ||
+          nextPos[1] + b.size[1] > GY ||
+          nextPos[2] + b.size[2] > GZ
+        )
+          continue;
+        let blocked = false;
+        for (let j = 0; j < blocks.length; j++) {
+          if (i === j) continue;
+          if (boxesOverlap(nextPos, b.size, blocks[j].pos, blocks[j].size)) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
+        if (boxesOverlap(nextPos, b.size, exitPos, exitSize)) {
+          candidates.push({ i, dir });
+        }
+      }
+    }
+    if (candidates.length === 0) break;
+    const chosen = candidates[Math.floor(rng() * candidates.length)];
+    const b = blocks[chosen.i];
+    b.pos = [b.pos[0] + chosen.dir[0], b.pos[1] + chosen.dir[1], b.pos[2] + chosen.dir[2]];
+    pushed++;
+  }
+  return pushed;
+}
+
+/**
+ * 经典模式：距离档位 + 远端走廊 + 反向漫步 + 精确解校准。
+ *
+ * 和旧版的关键区别：
+ * 1. 出口可以落在出口面的任意位置，不再只贴四角；
+ * 2. 先按种子抽一个目标距离，再在该距离上选核心起点；
+ * 3. 从起点到出口雕出核心截面宽的走廊，长路径真实可行；
+ * 4. 漫步阶段保持核心远离出口，并把障碍滑块往走廊和出口里赶；
+ * 5. 求解后同时校验距离档位、核心移动次数与精确 par。
+ */
 export function generateClassicLevel(difficulty: Difficulty, seed: string): Level | null {
   const params = CLASSIC_PARAMS[difficulty];
   let bestCandidate: Level | null = null;
-  let bestScore = -1;
+  let bestScore = -Infinity;
 
   for (let attempt = 0; attempt < params.maxTry; attempt++) {
-    const rng = mulberry32(hashSeed(`classic:${difficulty}:${seed}#${attempt}`));
+    const rng = mulberry32(hashSeed(`classic:v2:${difficulty}:${seed}#${attempt}`));
     const grid = [...params.grids[Math.floor(rng() * params.grids.length)]] as Vec3;
     const [GX, GY, GZ] = grid;
 
+    // 1. 出口面任意位置（带靠边偏置），核心尺寸与出口朝向不变。
     const exitAxis = rng() < 0.72 ? "z" : "x";
     let coreSize: Vec3;
     let exitPos: Vec3;
     let exitDir: Vec3;
     if (exitAxis === "z") {
       coreSize = [2, 2, 1];
-      const ex = rng() < 0.5 ? 0 : GX - 2;
-      const ey = rng() < 0.5 ? 0 : GY - 2;
-      exitPos = [ex, ey, GZ - 1];
+      exitPos = [pickFaceCoord(rng, GX - coreSize[0]), pickFaceCoord(rng, GY - coreSize[1]), GZ - 1];
       exitDir = [0, 0, 1];
     } else {
       coreSize = [1, 2, 2];
-      const ey = rng() < 0.5 ? 0 : GY - 2;
-      const ez = rng() < 0.5 ? 0 : GZ - 2;
-      exitPos = [GX - 1, ey, ez];
+      exitPos = [
+        GX - coreSize[0],
+        pickFaceCoord(rng, GY - coreSize[1]),
+        pickFaceCoord(rng, GZ - coreSize[2])
+      ];
       exitDir = [1, 0, 0];
     }
 
@@ -153,59 +377,38 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
     const occ = new Int8Array(GX * GY * GZ);
     const idxOf = (x: number, y: number, z: number): number => x + GX * (y + GY * z);
 
-    const blocksList: BlockDef[] = [
-      { id: "core", isCore: true, size: [...coreSize], pos: [...exitPos], color: PALETTE.core }
-    ];
-    for (let dx = 0; dx < coreSize[0]; dx++) {
-      for (let dy = 0; dy < coreSize[1]; dy++) {
-        for (let dz = 0; dz < coreSize[2]; dz++) {
-          occ[idxOf(exitPos[0] + dx, exitPos[1] + dy, exitPos[2] + dz)] = 1;
-        }
-      }
-    }
+    // 2. 采样目标距离，并在该距离档位上选核心起点。
+    const allPositions = listCorePositions(grid, coreSize);
+    let maxDist = 0;
+    for (const p of allPositions) maxDist = Math.max(maxDist, manhattan(p, exitPos));
+    if (maxDist < 1) continue;
+    const targetDist = sampleTargetDistance(rng, difficulty, maxDist);
 
-    const perpDirs: Vec3[] = [];
-    for (const dir of [
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 1, 0],
-      [0, -1, 0],
-      [0, 0, 1],
-      [0, 0, -1]
-    ] as Vec3[]) {
-      const nx = exitPos[0] + dir[0];
-      const ny = exitPos[1] + dir[1];
-      const nz = exitPos[2] + dir[2];
-      if (
-        nx >= 0 &&
-        ny >= 0 &&
-        nz >= 0 &&
-        nx + coreSize[0] <= GX &&
-        ny + coreSize[1] <= GY &&
-        nz + coreSize[2] <= GZ
-      ) {
-        perpDirs.push(dir);
-      }
+    let startCandidates = allPositions.filter((p) => {
+      const d = manhattan(p, exitPos);
+      return d > 0 && Math.abs(d - targetDist) <= 1;
+    });
+    if (targetDist >= 2) {
+      const nonOverlapping = startCandidates.filter((p) => !boxesOverlap(p, coreSize, exitPos, coreSize));
+      if (nonOverlapping.length > 0) startCandidates = nonOverlapping;
     }
-    const primaryAwayDir = perpDirs[Math.floor(rng() * perpDirs.length)];
-    const awayCorePos: Vec3 = [
-      exitPos[0] + primaryAwayDir[0],
-      exitPos[1] + primaryAwayDir[1],
-      exitPos[2] + primaryAwayDir[2]
-    ];
-
-    for (let dx = 0; dx < coreSize[0]; dx++) {
-      for (let dy = 0; dy < coreSize[1]; dy++) {
-        for (let dz = 0; dz < coreSize[2]; dz++) {
-          const cx = awayCorePos[0] + dx;
-          const cy = awayCorePos[1] + dy;
-          const cz = awayCorePos[2] + dz;
-          if (occ[idxOf(cx, cy, cz)] === 0) occ[idxOf(cx, cy, cz)] = -1;
-        }
-      }
+    if (targetDist >= 3) {
+      const turned = startCandidates.filter((p) => countAxisDiff(p, exitPos) >= 2);
+      if (turned.length > 0) startCandidates = turned;
     }
+    if (startCandidates.length === 0) {
+      startCandidates = allPositions.filter((p) => manhattan(p, exitPos) > 0);
+    }
+    if (startCandidates.length === 0) continue;
+    const startPos = startCandidates[Math.floor(rng() * startCandidates.length)];
 
+    // 3. 雕出从起点到出口的核心走廊；出口格保留给目标块，不填障碍。
+    carveCorePath(occ, grid, coreSize, startPos, exitPos, rng);
+    markCoreVolume(occ, grid, exitPos, coreSize, 1);
+
+    // 4. 走廊周围再开少量口袋，给核心和障碍滑块留出腾挪空间。
     const frontier: Vec3[] = [];
+    const frontierSeen = new Set<number>();
     for (let x = 0; x < GX; x++) {
       for (let y = 0; y < GY; y++) {
         for (let z = 0; z < GZ; z++) {
@@ -222,16 +425,19 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
             const ny = y + dy;
             const nz = z + dz;
             if (
-              nx >= 0 &&
-              ny >= 0 &&
-              nz >= 0 &&
-              nx < GX &&
-              ny < GY &&
-              nz < GZ &&
-              occ[idxOf(nx, ny, nz)] === 0
-            ) {
-              frontier.push([nx, ny, nz]);
-            }
+              nx < 0 ||
+              ny < 0 ||
+              nz < 0 ||
+              nx >= GX ||
+              ny >= GY ||
+              nz >= GZ ||
+              occ[idxOf(nx, ny, nz)] !== 0
+            )
+              continue;
+            const fi = idxOf(nx, ny, nz);
+            if (frontierSeen.has(fi)) continue;
+            frontierSeen.add(fi);
+            frontier.push([nx, ny, nz]);
           }
         }
       }
@@ -240,12 +446,19 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       const j = Math.floor(rng() * (i + 1));
       [frontier[i], frontier[j]] = [frontier[j], frontier[i]];
     }
-    const extraPocketCells = Math.min(frontier.length, difficulty === "easy" ? 3 : 2);
+    const extraPocketCells = Math.min(frontier.length, params.extraPocket);
     for (let k = 0; k < extraPocketCells; k++) {
       const [fx, fy, fz] = frontier[k];
       occ[idxOf(fx, fy, fz)] = -1;
     }
 
+    // 走廊掩码用于漫步评分：滑入走廊的障碍越多，核心越难一路直冲。
+    const tubeMask = new Uint8Array(occ.length);
+    for (let i = 0; i < occ.length; i++) {
+      if (occ[i] === -1) tubeMask[i] = 1;
+    }
+
+    // 5. 填充剩余格子；核心放在远端起点，不占出口。
     const remainCells: Vec3[] = [];
     for (let x = 0; x < GX; x++) {
       for (let y = 0; y < GY; y++) {
@@ -259,6 +472,9 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       [remainCells[i], remainCells[j]] = [remainCells[j], remainCells[i]];
     }
 
+    const blocksList: BlockDef[] = [
+      { id: "core", isCore: true, size: [...coreSize], pos: [...startPos], color: PALETTE.core }
+    ];
     let seq = 1;
     let plateUsed = false;
     const smallShapes: Vec3[] = [
@@ -274,6 +490,7 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
     ];
 
     for (const [cx, cy, cz] of remainCells) {
+      if (blocksList.length >= MAX_SOLVER_BLOCKS) break;
       if (occ[idxOf(cx, cy, cz)] !== 0) continue;
       let chosenShp: Vec3 = [1, 1, 1];
       const shapePool =
@@ -326,6 +543,84 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       });
     }
 
+    // 6. 先解一次“走廊全空”的初始盘面：它一定可解且通常很浅，可快速拿到精确 par。
+    const initialBlocks = cloneBlocks(blocksList);
+    const initialSol = solve(grid, initialBlocks, exitDef, {
+      maxStates: params.bfsCap,
+      levelId: "tmp",
+      isGravity: false,
+      noDeadline: true,
+      bfsOnly: true
+    });
+
+    const consider = (blocks: BlockDef[], sol: SolveResult | null): Level | null => {
+      if (!sol || sol.moves.length < 1) return null;
+      const core = blocks[0];
+      const dist = manhattan(core.pos, exitPos);
+      const coreMoves = sol.moves.filter((m) => m.blockId === "core");
+      const coreTravel = coreMoves.reduce((sum, m) => sum + m.steps, 0);
+      const bandOk = Math.abs(dist - targetDist) <= 1;
+      const needCoreMoves = dist >= 3 ? params.minCoreMoves : 1;
+      const coreOk = coreMoves.length >= needCoreMoves;
+      const parOk = sol.moves.length >= params.minPar;
+
+      const level: Level = {
+        id: `rand_classic_${difficulty}_${seed}`,
+        isRandom: true,
+        num: "🎲",
+        seed,
+        difficulty,
+        grid,
+        exit: exitDef,
+        blocks,
+        precomputedPar: sol.moves.length,
+        parIsExact: sol.exact
+      };
+
+      if (bandOk && coreOk && parOk) return level;
+
+      const score =
+        (bandOk ? 100 : 0) +
+        (coreOk ? 40 : 0) +
+        (parOk ? 20 : 0) +
+        sol.moves.length * 0.5 +
+        coreTravel * 2 +
+        dist * 2 -
+        Math.abs(dist - targetDist) * 15;
+      if (score > bestScore) {
+        bestScore = score;
+        bestCandidate = level;
+      }
+      return null;
+    };
+
+    const exactHit = consider(initialBlocks, initialSol);
+    if (exactHit) return exactHit;
+
+    // 6b. 浅层加难：只对低 par 档位做“推障碍堵门”，保持精确 BFS 可校准。
+    if (params.minPar <= 4) {
+      const pushedBlocks = cloneBlocks(initialBlocks);
+      for (let k = 0; k < 2; k++) {
+        if (pushBlockersIntoExit(pushedBlocks, grid, exitPos, coreSize, 1, rng) === 0) break;
+        const sol = solve(grid, pushedBlocks, exitDef, {
+          maxStates: 10000,
+          levelId: "tmp",
+          isGravity: false,
+          noDeadline: true,
+          bfsOnly: true
+        });
+        const hit = consider(pushedBlocks, sol);
+        if (hit) return hit;
+      }
+    }
+
+    // easy 档位只走精确 BFS：宁可 par 低一点，也不引入参考 par。
+    if (difficulty === "easy") {
+      if (bestCandidate) return bestCandidate;
+      continue;
+    }
+
+    // 7. 短程反向漫步：只做少量搅动，避免解深度爆炸；深盘面交给 A* 快速拿可行解。
     const allDirs: Vec3[] = [
       [1, 0, 0],
       [-1, 0, 0],
@@ -335,30 +630,39 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       [0, 0, -1]
     ];
     const visitedKeys = new Set<bigint>([packBlocks(blocksList)]);
-    let bestSnapshot: BlockDef[] | null = null;
-    let bestSnapRank = -1;
+    const snapshots: Array<{ score: number; blocks: BlockDef[] }> = [];
+    const pushSnapshot = (score: number): void => {
+      snapshots.push({ score, blocks: cloneBlocks(blocksList) });
+      snapshots.sort((a, b) => b.score - a.score);
+      if (snapshots.length > 3) snapshots.length = 3;
+    };
 
     for (let step = 0; step < params.walkSteps; step++) {
       const candidates: WalkCandidate[] = [];
       for (let i = 0; i < blocksList.length; i++) {
         const b = blocksList[i];
         for (const dir of allDirs) {
-          const nx = b.pos[0] + dir[0];
-          const ny = b.pos[1] + dir[1];
-          const nz = b.pos[2] + dir[2];
-          if (nx < 0 || ny < 0 || nz < 0 || nx + b.size[0] > GX || ny + b.size[1] > GY || nz + b.size[2] > GZ)
+          const nextPos: Vec3 = [b.pos[0] + dir[0], b.pos[1] + dir[1], b.pos[2] + dir[2]];
+          if (
+            nextPos[0] < 0 ||
+            nextPos[1] < 0 ||
+            nextPos[2] < 0 ||
+            nextPos[0] + b.size[0] > GX ||
+            nextPos[1] + b.size[1] > GY ||
+            nextPos[2] + b.size[2] > GZ
+          )
             continue;
           let blocked = false;
           for (let j = 0; j < blocksList.length; j++) {
             if (i === j) continue;
             const o = blocksList[j];
             if (
-              nx < o.pos[0] + o.size[0] &&
-              nx + b.size[0] > o.pos[0] &&
-              ny < o.pos[1] + o.size[1] &&
-              ny + b.size[1] > o.pos[1] &&
-              nz < o.pos[2] + o.size[2] &&
-              nz + b.size[2] > o.pos[2]
+              nextPos[0] < o.pos[0] + o.size[0] &&
+              nextPos[0] + b.size[0] > o.pos[0] &&
+              nextPos[1] < o.pos[1] + o.size[1] &&
+              nextPos[1] + b.size[1] > o.pos[1] &&
+              nextPos[2] < o.pos[2] + o.size[2] &&
+              nextPos[2] + b.size[2] > o.pos[2]
             ) {
               blocked = true;
               break;
@@ -367,28 +671,18 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
           if (blocked) continue;
 
           const oldPos = b.pos;
-          b.pos = [nx, ny, nz];
+          b.pos = nextPos;
           const nextKey = packBlocks(blocksList);
           b.pos = oldPos;
           if (visitedKeys.has(nextKey)) continue;
 
           let weight = 1.0;
           if (i === 0) {
-            const oldD =
-              Math.abs(b.pos[0] - exitPos[0]) +
-              Math.abs(b.pos[1] - exitPos[1]) +
-              Math.abs(b.pos[2] - exitPos[2]);
-            const newD = Math.abs(nx - exitPos[0]) + Math.abs(ny - exitPos[1]) + Math.abs(nz - exitPos[2]);
-            if (newD > oldD) weight *= 3.5;
+            // 漫步阶段锁住核心：距离档位已经由起点决定，这里只搅动障碍滑块。
+            weight *= 0.05;
           } else {
-            const entersExit =
-              nx < exitPos[0] + coreSize[0] &&
-              nx + b.size[0] > exitPos[0] &&
-              ny < exitPos[1] + coreSize[1] &&
-              ny + b.size[1] > exitPos[1] &&
-              nz < exitPos[2] + coreSize[2] &&
-              nz + b.size[2] > exitPos[2];
-            if (entersExit) weight *= 2.5;
+            if (boxesOverlap(nextPos, b.size, exitPos, coreSize)) weight *= 3.0;
+            else if (blockTouchesMaskAt(nextPos, b.size, tubeMask, grid)) weight *= 1.8;
           }
           candidates.push({ i, dir, nextKey, weight });
         }
@@ -414,61 +708,28 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       visitedKeys.add(chosen.nextKey);
 
       const core = blocksList[0];
-      const coreDist =
-        Math.abs(core.pos[0] - exitPos[0]) +
-        Math.abs(core.pos[1] - exitPos[1]) +
-        Math.abs(core.pos[2] - exitPos[2]);
+      const coreDist = manhattan(core.pos, exitPos);
       if (coreDist > 0) {
-        let exitBlockers = 0;
-        for (let k = 1; k < blocksList.length; k++) {
-          const o = blocksList[k];
-          if (
-            o.pos[0] < exitPos[0] + coreSize[0] &&
-            o.pos[0] + o.size[0] > exitPos[0] &&
-            o.pos[1] < exitPos[1] + coreSize[1] &&
-            o.pos[1] + o.size[1] > exitPos[1] &&
-            o.pos[2] < exitPos[2] + coreSize[2] &&
-            o.pos[2] + o.size[2] > exitPos[2]
-          ) {
-            exitBlockers++;
-          }
-        }
-        const rank = coreDist * 4 + exitBlockers * 3 + (step + 1) * 0.25;
-        if (rank > bestSnapRank) {
-          bestSnapRank = rank;
-          bestSnapshot = cloneBlocks(blocksList);
-        }
+        const exitBlockers = countExitBlockers(blocksList, exitPos, coreSize);
+        const tubeBlockers = countBlocksTouchingMask(blocksList, tubeMask, grid);
+        const score =
+          -Math.abs(coreDist - targetDist) * 10 + exitBlockers * 4 + tubeBlockers * 1.5 + step * 0.05;
+        pushSnapshot(score);
       }
     }
 
-    if (!bestSnapshot) continue;
-    if (findOverlap(bestSnapshot)) continue;
-
-    const sol = solve(grid, bestSnapshot, exitDef, {
-      maxStates: 40000,
-      levelId: "tmp",
-      isGravity: false,
-      noDeadline: true,
-      bfsOnly: true
-    });
-    if (!sol || !sol.exact || sol.moves.length < 1) continue;
-
-    const level: Level = {
-      id: `rand_classic_${difficulty}_${seed}`,
-      isRandom: true,
-      num: "🎲",
-      seed,
-      difficulty,
-      grid,
-      exit: exitDef,
-      blocks: bestSnapshot,
-      precomputedPar: sol.moves.length,
-      parIsExact: true
-    };
-    if (sol.moves.length >= params.minPar) return level;
-    if (sol.moves.length > bestScore) {
-      bestScore = sol.moves.length;
-      bestCandidate = level;
+    // 8. 深盘面用 A* 快速拿可行解；par 标记为参考值，由 UI 的“参考”标签承接。
+    for (const snap of snapshots.slice(0, 2)) {
+      if (findOverlap(snap.blocks)) continue;
+      const sol = solve(grid, snap.blocks, exitDef, {
+        maxStates: 15000,
+        levelId: "tmp",
+        isGravity: false,
+        noDeadline: true,
+        astarOnly: true
+      });
+      const hit = consider(snap.blocks, sol);
+      if (hit) return hit;
     }
   }
 

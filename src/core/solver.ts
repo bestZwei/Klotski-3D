@@ -74,6 +74,7 @@ export function solve(
   const timeBudgetMs = options.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS;
   const noDeadline = options.noDeadline ?? false;
   const bfsOnly = options.bfsOnly ?? false;
+  const astarOnly = options.astarOnly ?? false;
 
   const n = blocksState.length;
   if (n === 0 || n > MAX_SOLVER_BLOCKS) return null;
@@ -89,7 +90,7 @@ export function solve(
 
   const startKey = packPositionsToBigInt(0, n);
   // 预算参数必须进缓存键：短预算超时缓存 null，长预算调用若命中会误判无解。
-  const cacheTag = `${isGravity ? "G" : "C"}_${levelId}_${startKey.toString(36)}_${stateCap}_${timeBudgetMs}_${noDeadline ? 1 : 0}_${bfsOnly ? 1 : 0}`;
+  const cacheTag = `${isGravity ? "G" : "C"}_${levelId}_${startKey.toString(36)}_${stateCap}_${timeBudgetMs}_${noDeadline ? 1 : 0}_${bfsOnly ? 1 : 0}_${astarOnly ? 1 : 0}`;
   if (levelId !== "tmp" && cacheTag === cachedSolKey) {
     return cachedSolResult;
   }
@@ -320,33 +321,35 @@ export function solve(
 
   // 阶段 1：严格无权 BFS
   // 阶段 2 会重置状态计数，BFS 无需为 A* 预留容量，直接用满池上限
-  const bfsCap = stateCap;
-  const bfsVisited = new Map<bigint, number>([[canonicalKey(0), 0]]);
-  ASTAR_PARENT_POOL[0] = -1;
-  ASTAR_G_COST[0] = 0;
-  const bfsStateRef = { val: 1 };
-  let head = 0;
-  const bfsDeadline = noDeadline ? Number.POSITIVE_INFINITY : performance.now() + timeBudgetMs;
+  if (!astarOnly) {
+    const bfsCap = stateCap;
+    const bfsVisited = new Map<bigint, number>([[canonicalKey(0), 0]]);
+    ASTAR_PARENT_POOL[0] = -1;
+    ASTAR_G_COST[0] = 0;
+    const bfsStateRef = { val: 1 };
+    let head = 0;
+    const bfsDeadline = noDeadline ? Number.POSITIVE_INFINITY : performance.now() + timeBudgetMs;
 
-  while (head < bfsStateRef.val && bfsStateRef.val < bfsCap) {
-    if (!noDeadline && (head & 255) === 0 && performance.now() > bfsDeadline) break;
-    const foundPath = expandNeighbors(head++, bfsStateRef, bfsCap, bfsVisited, null);
-    if (foundPath) {
-      const res: SolveResult = { moves: foundPath, exact: true };
+    while (head < bfsStateRef.val && bfsStateRef.val < bfsCap) {
+      if (!noDeadline && (head & 255) === 0 && performance.now() > bfsDeadline) break;
+      const foundPath = expandNeighbors(head++, bfsStateRef, bfsCap, bfsVisited, null);
+      if (foundPath) {
+        const res: SolveResult = { moves: foundPath, exact: true };
+        if (levelId !== "tmp") {
+          cachedSolKey = cacheTag;
+          cachedSolResult = res;
+        }
+        return res;
+      }
+    }
+
+    if (bfsOnly) {
       if (levelId !== "tmp") {
         cachedSolKey = cacheTag;
-        cachedSolResult = res;
+        cachedSolResult = null;
       }
-      return res;
+      return null;
     }
-  }
-
-  if (bfsOnly) {
-    if (levelId !== "tmp") {
-      cachedSolKey = cacheTag;
-      cachedSolResult = null;
-    }
-    return null;
   }
 
   // 阶段 2：时间熔断加权 A*

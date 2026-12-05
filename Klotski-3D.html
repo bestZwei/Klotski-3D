@@ -2768,39 +2768,185 @@
       return key;
     }
 
-    // 经典模式专用生成器：保证 100% 生成可解且富有空间腾挪深度的随机残局
+    // 经典模式专用生成器：距离档位 + 远端走廊 + 浅层搅动 + 精确/参考 par 双通道
+    function cgManhattan(a, b) {
+      return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+    }
+
+    function cgBoxesOverlap(aPos, aSize, bPos, bSize) {
+      return (
+        aPos[0] < bPos[0] + bSize[0] && aPos[0] + aSize[0] > bPos[0] &&
+        aPos[1] < bPos[1] + bSize[1] && aPos[1] + aSize[1] > bPos[1] &&
+        aPos[2] < bPos[2] + bSize[2] && aPos[2] + aSize[2] > bPos[2]
+      );
+    }
+
+    function cgListCorePositions(grid, size) {
+      const out = [];
+      for (let x = 0; x <= grid[0] - size[0]; x++) {
+        for (let y = 0; y <= grid[1] - size[1]; y++) {
+          for (let z = 0; z <= grid[2] - size[2]; z++) out.push([x, y, z]);
+        }
+      }
+      return out;
+    }
+
+    function cgMarkCoreVolume(occ, grid, pos, size, value) {
+      const GX = grid[0], GY = grid[1];
+      const idxOf = (x, y, z) => x + GX * (y + GY * z);
+      for (let dx = 0; dx < size[0]; dx++) {
+        for (let dy = 0; dy < size[1]; dy++) {
+          for (let dz = 0; dz < size[2]; dz++) {
+            occ[idxOf(pos[0] + dx, pos[1] + dy, pos[2] + dz)] = value;
+          }
+        }
+      }
+    }
+
+    function cgCarveCorePath(occ, grid, size, from, to, rng) {
+      const axes = [0, 1, 2];
+      for (let i = axes.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [axes[i], axes[j]] = [axes[j], axes[i]];
+      }
+      const cur = [...from];
+      cgMarkCoreVolume(occ, grid, cur, size, -1);
+      for (const axis of axes) {
+        const step = to[axis] > cur[axis] ? 1 : -1;
+        while (cur[axis] !== to[axis]) {
+          cur[axis] += step;
+          cgMarkCoreVolume(occ, grid, cur, size, -1);
+        }
+      }
+    }
+
+    function cgCountExitBlockers(blocks, exitPos, exitSize) {
+      let count = 0;
+      for (let i = 1; i < blocks.length; i++) {
+        if (cgBoxesOverlap(blocks[i].pos, blocks[i].size, exitPos, exitSize)) count++;
+      }
+      return count;
+    }
+
+    function cgBlockTouchesMaskAt(pos, size, mask, grid) {
+      const GX = grid[0], GY = grid[1];
+      const idxOf = (x, y, z) => x + GX * (y + GY * z);
+      for (let dx = 0; dx < size[0]; dx++) {
+        for (let dy = 0; dy < size[1]; dy++) {
+          for (let dz = 0; dz < size[2]; dz++) {
+            if (mask[idxOf(pos[0] + dx, pos[1] + dy, pos[2] + dz)]) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function cgCountBlocksTouchingMask(blocks, mask, grid) {
+      let count = 0;
+      for (let i = 1; i < blocks.length; i++) {
+        if (cgBlockTouchesMaskAt(blocks[i].pos, blocks[i].size, mask, grid)) count++;
+      }
+      return count;
+    }
+
+    function cgSampleTargetDistance(rng, weights, maxDist) {
+      const n = Math.min(maxDist, weights.length);
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += weights[i];
+      let r = rng() * sum;
+      for (let i = 0; i < n; i++) {
+        r -= weights[i];
+        if (r <= 0) return i + 1;
+      }
+      return n;
+    }
+
+    function cgPickFaceCoord(rng, max) {
+      if (max <= 0) return 0;
+      if (rng() < 0.6) return rng() < 0.5 ? 0 : max;
+      return Math.floor(rng() * (max + 1));
+    }
+
+    function cgCountAxisDiff(a, b) {
+      let diff = 0;
+      if (a[0] !== b[0]) diff++;
+      if (a[1] !== b[1]) diff++;
+      if (a[2] !== b[2]) diff++;
+      return diff;
+    }
+
+    function cgCloneBlocks(blocks) {
+      return blocks.map((b) => ({ ...b, pos: [...b.pos], size: [...b.size] }));
+    }
+
+    function cgPushBlockersIntoExit(blocks, grid, exitPos, exitSize, count, rng) {
+      const GX = grid[0], GY = grid[1], GZ = grid[2];
+      const dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+      let pushed = 0;
+      for (let n = 0; n < count; n++) {
+        const candidates = [];
+        for (let i = 1; i < blocks.length; i++) {
+          const b = blocks[i];
+          for (const dir of dirs) {
+            const nextPos = [b.pos[0] + dir[0], b.pos[1] + dir[1], b.pos[2] + dir[2]];
+            if (
+              nextPos[0] < 0 || nextPos[1] < 0 || nextPos[2] < 0 ||
+              nextPos[0] + b.size[0] > GX || nextPos[1] + b.size[1] > GY || nextPos[2] + b.size[2] > GZ
+            ) continue;
+            let blocked = false;
+            for (let j = 0; j < blocks.length; j++) {
+              if (i === j) continue;
+              if (cgBoxesOverlap(nextPos, b.size, blocks[j].pos, blocks[j].size)) {
+                blocked = true;
+                break;
+              }
+            }
+            if (blocked) continue;
+            if (cgBoxesOverlap(nextPos, b.size, exitPos, exitSize)) candidates.push({ i, dir });
+          }
+        }
+        if (candidates.length === 0) break;
+        const chosen = candidates[Math.floor(rng() * candidates.length)];
+        const b = blocks[chosen.i];
+        b.pos = [b.pos[0] + chosen.dir[0], b.pos[1] + chosen.dir[1], b.pos[2] + chosen.dir[2]];
+        pushed++;
+      }
+      return pushed;
+    }
+
     async function generateClassicRandomLevelAsync(difficulty, cleanSeed) {
       const diffLabelMap = { easy: t().diffEasy, medium: t().diffMedium, hard: t().diffHard };
       const params = {
-        easy:   { grids: [[3, 3, 3]], pocketDepth: 2, walkSteps: 28, minPar: 4, maxTry: 16 },
-        medium: { grids: [[3, 3, 4], [4, 3, 3]], pocketDepth: 2, walkSteps: 44, minPar: 6, maxTry: 20 },
-        hard:   { grids: [[3, 3, 4], [4, 3, 3]], pocketDepth: 2, walkSteps: 64, minPar: 8, maxTry: 24 }
+        easy:   { grids: [[4, 3, 3], [3, 3, 4]], walkSteps: 10, minPar: 4, maxTry: 10, bfsCap: 40000, minCoreMoves: 1, extraPocket: 3 },
+        medium: { grids: [[4, 4, 3], [4, 3, 4]], walkSteps: 10, minPar: 6, maxTry: 8, bfsCap: 50000, minCoreMoves: 2, extraPocket: 3 },
+        hard:   { grids: [[5, 4, 3], [4, 4, 3]], walkSteps: 12, minPar: 8, maxTry: 8, bfsCap: 50000, minCoreMoves: 2, extraPocket: 4 }
+      }[difficulty];
+      const distWeights = {
+        easy: [0.3, 0.3, 0.22, 0.12, 0.04, 0.02],
+        medium: [0.12, 0.2, 0.28, 0.24, 0.12, 0.04],
+        hard: [0.05, 0.1, 0.2, 0.28, 0.22, 0.15]
       }[difficulty];
 
       let bestCandidate = null;
-      let bestScore = -1;
+      let bestScore = -Infinity;
 
       for (let attempt = 0; attempt < params.maxTry; attempt++) {
         if (attempt > 0 && attempt % 3 === 0) await yieldToBrowser();
 
-        const rng = mulberry32(hashSeed(`classic:${difficulty}:${cleanSeed}#${attempt}`));
+        const rng = mulberry32(hashSeed(`classic:v2:${difficulty}:${cleanSeed}#${attempt}`));
         const grid = [...params.grids[Math.floor(rng() * params.grids.length)]];
         const [GX, GY, GZ] = grid;
 
-        // 1. 选定出口位置与 coreSize（保证至少有垂直滑行轴可供 core 撤离出口）
+        // 1. 出口面任意位置（带靠边偏置）。
         const exitAxis = rng() < 0.72 ? "z" : "x";
         let coreSize, exitPos, exitDir;
         if (exitAxis === "z") {
           coreSize = [2, 2, 1];
-          const ex = rng() < 0.5 ? 0 : GX - 2;
-          const ey = rng() < 0.5 ? 0 : GY - 2;
-          exitPos = [ex, ey, GZ - 1];
+          exitPos = [cgPickFaceCoord(rng, GX - coreSize[0]), cgPickFaceCoord(rng, GY - coreSize[1]), GZ - 1];
           exitDir = [0, 0, 1];
         } else {
           coreSize = [1, 2, 2];
-          const ey = rng() < 0.5 ? 0 : GY - 2;
-          const ez = rng() < 0.5 ? 0 : GZ - 2;
-          exitPos = [GX - 1, ey, ez];
+          exitPos = [GX - coreSize[0], cgPickFaceCoord(rng, GY - coreSize[1]), cgPickFaceCoord(rng, GZ - coreSize[2])];
           exitDir = [1, 0, 0];
         }
 
@@ -2808,57 +2954,50 @@
         const occ = new Int8Array(GX * GY * GZ);
         const idxOf = (x, y, z) => x + GX * (y + GY * z);
 
-        // 将 core 放置在出口处（反向漫步起点）
-        const blocksList = [
-          { id: "core", isCore: true, size: [...coreSize], pos: [...exitPos], color: PALETTE.core }
-        ];
-        for (let dx = 0; dx < coreSize[0]; dx++) {
-          for (let dy = 0; dy < coreSize[1]; dy++) {
-            for (let dz = 0; dz < coreSize[2]; dz++) {
-              occ[idxOf(exitPos[0] + dx, exitPos[1] + dy, exitPos[2] + dz)] = 1;
-            }
-          }
-        }
+        // 2. 采样目标距离并选核心起点。
+        const allPositions = cgListCorePositions(grid, coreSize);
+        let maxDist = 0;
+        for (const p of allPositions) maxDist = Math.max(maxDist, cgManhattan(p, exitPos));
+        if (maxDist < 1) continue;
+        const targetDist = cgSampleTargetDistance(rng, distWeights, maxDist);
 
-        // 2. 雕刻连通的 L 型自由口袋：
-        // 沿与 exitDir 垂直的主滑行轴开辟至少 1 层完整空腔，使 core 首步必然能滑离 exitPos，
-        // 同时让障碍滑块可横向切入 exitPos 制造多层阻挡
-        const perpDirs = [];
-        for (const [ax, ay, az] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-          const nx = exitPos[0] + ax, ny = exitPos[1] + ay, nz = exitPos[2] + az;
-          if (nx >= 0 && ny >= 0 && nz >= 0 && nx + coreSize[0] <= GX && ny + coreSize[1] <= GY && nz + coreSize[2] <= GZ) {
-            perpDirs.push([ax, ay, az]);
-          }
+        let startCandidates = allPositions.filter((p) => {
+          const d = cgManhattan(p, exitPos);
+          return d > 0 && Math.abs(d - targetDist) <= 1;
+        });
+        if (targetDist >= 2) {
+          const nonOverlapping = startCandidates.filter((p) => !cgBoxesOverlap(p, coreSize, exitPos, coreSize));
+          if (nonOverlapping.length > 0) startCandidates = nonOverlapping;
         }
-        const primaryAwayDir = perpDirs[Math.floor(rng() * perpDirs.length)];
-        const awayCorePos = [
-          exitPos[0] + primaryAwayDir[0],
-          exitPos[1] + primaryAwayDir[1],
-          exitPos[2] + primaryAwayDir[2]
-        ];
-
-        // 标记 awayCorePos 所占体素为预留空腔 (-1)
-        for (let dx = 0; dx < coreSize[0]; dx++) {
-          for (let dy = 0; dy < coreSize[1]; dy++) {
-            for (let dz = 0; dz < coreSize[2]; dz++) {
-              const cx = awayCorePos[0] + dx, cy = awayCorePos[1] + dy, cz = awayCorePos[2] + dz;
-              if (occ[idxOf(cx, cy, cz)] === 0) occ[idxOf(cx, cy, cz)] = -1;
-            }
-          }
+        if (targetDist >= 3) {
+          const turned = startCandidates.filter((p) => cgCountAxisDiff(p, exitPos) >= 2);
+          if (turned.length > 0) startCandidates = turned;
         }
+        if (startCandidates.length === 0) {
+          startCandidates = allPositions.filter((p) => cgManhattan(p, exitPos) > 0);
+        }
+        if (startCandidates.length === 0) continue;
+        const startPos = startCandidates[Math.floor(rng() * startCandidates.length)];
 
-        // 再沿正交方向延伸 2~3 个连通自由格，形成立体 L 型腾挪走廊
+        // 3. 雕出核心走廊，出口格保留。
+        cgCarveCorePath(occ, grid, coreSize, startPos, exitPos, rng);
+        cgMarkCoreVolume(occ, grid, exitPos, coreSize, 1);
+
+        // 4. 走廊周围开少量口袋。
         const frontier = [];
+        const frontierSeen = new Set();
         for (let x = 0; x < GX; x++) {
           for (let y = 0; y < GY; y++) {
             for (let z = 0; z < GZ; z++) {
-              if (occ[idxOf(x, y, z)] === -1) {
-                for (const [dx, dy, dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) {
-                  const nx = x + dx, ny = y + dy, nz = z + dz;
-                  if (nx >= 0 && ny >= 0 && nz >= 0 && nx < GX && ny < GY && nz < GZ && occ[idxOf(nx, ny, nz)] === 0) {
-                    frontier.push([nx, ny, nz]);
-                  }
-                }
+              if (occ[idxOf(x, y, z)] !== -1) continue;
+              for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+                const nx = x + dx, ny = y + dy, nz = z + dz;
+                if (nx < 0 || ny < 0 || nz < 0 || nx >= GX || ny >= GY || nz >= GZ) continue;
+                if (occ[idxOf(nx, ny, nz)] !== 0) continue;
+                const fi = idxOf(nx, ny, nz);
+                if (frontierSeen.has(fi)) continue;
+                frontierSeen.add(fi);
+                frontier.push([nx, ny, nz]);
               }
             }
           }
@@ -2867,13 +3006,18 @@
           const j = Math.floor(rng() * (i + 1));
           [frontier[i], frontier[j]] = [frontier[j], frontier[i]];
         }
-        const extraPocketCells = Math.min(frontier.length, difficulty === "easy" ? 3 : 2);
+        const extraPocketCells = Math.min(frontier.length, params.extraPocket);
         for (let k = 0; k < extraPocketCells; k++) {
           const [fx, fy, fz] = frontier[k];
           occ[idxOf(fx, fy, fz)] = -1;
         }
 
-        // 3. 在剩余未标记格子中填充 6~10 枚独立可移动建筑滑块（最多 1 枚 4 格扁板，其余为 1~2 格柱/梁/单元块）
+        const tubeMask = new Uint8Array(occ.length);
+        for (let i = 0; i < occ.length; i++) {
+          if (occ[i] === -1) tubeMask[i] = 1;
+        }
+
+        // 5. 填充剩余格子，核心放在远端起点。
         const remainCells = [];
         for (let x = 0; x < GX; x++) {
           for (let y = 0; y < GY; y++) {
@@ -2887,24 +3031,26 @@
           [remainCells[i], remainCells[j]] = [remainCells[j], remainCells[i]];
         }
 
+        const blocksList = [
+          { id: "core", isCore: true, size: [...coreSize], pos: [...startPos], color: PALETTE.core }
+        ];
         let seq = 1;
         let plateUsed = false;
         const smallShapes = [[1, 2, 1], [2, 1, 1], [1, 1, 2], [1, 1, 1]];
         const plateShapes = [[2, 1, 2], [2, 2, 1], [1, 2, 2]];
 
         for (const [cx, cy, cz] of remainCells) {
+          if (blocksList.length >= MAX_ASTAR_BLOCKS) break;
           if (occ[idxOf(cx, cy, cz)] !== 0) continue;
           let chosenShp = [1, 1, 1];
           const shapePool = (!plateUsed && difficulty !== "easy" && rng() < 0.35)
             ? [...plateShapes, ...smallShapes]
             : smallShapes;
-          // Fisher-Yates：sort 的比较器必须是确定函数，用 rng 作比较器会随引擎排序实现变化。
           const shuffled = [...shapePool];
           for (let si = shuffled.length - 1; si > 0; si--) {
             const sj = Math.floor(rng() * (si + 1));
             [shuffled[si], shuffled[sj]] = [shuffled[sj], shuffled[si]];
           }
-
           for (const shp of shuffled) {
             if (cx + shp[0] > GX || cy + shp[1] > GY || cz + shp[2] > GZ) continue;
             let ok = true;
@@ -2917,10 +3063,8 @@
             }
             if (ok) { chosenShp = shp; break; }
           }
-
           const vol = chosenShp[0] * chosenShp[1] * chosenShp[2];
           if (vol === 4) plateUsed = true;
-
           for (let dx = 0; dx < chosenShp[0]; dx++) {
             for (let dy = 0; dy < chosenShp[1]; dy++) {
               for (let dz = 0; dz < chosenShp[2]; dz++) {
@@ -2937,58 +3081,115 @@
           });
         }
 
-        // 4. 状态去重反向随机漫步（优先把 core 推离出口、把障碍滑入出口区域）
-        const ALL_DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+        // 6. 先解“走廊全空”的初始盘面，通常很浅，可拿到精确 par。
+        const initialBlocks = cgCloneBlocks(blocksList);
+        const initialSol = solveBitPackedBFS(grid, initialBlocks, exitDef, params.bfsCap, "tmp", false, 400);
+
+        const consider = (blocks, sol) => {
+          if (!sol || sol.moves.length < 1) return null;
+          const core = blocks[0];
+          const dist = cgManhattan(core.pos, exitPos);
+          const coreMoves = sol.moves.filter((m) => m.blockId === "core");
+          const coreTravel = coreMoves.reduce((sum, m) => sum + m.steps, 0);
+          const bandOk = Math.abs(dist - targetDist) <= 1;
+          const needCoreMoves = dist >= 3 ? params.minCoreMoves : 1;
+          const coreOk = coreMoves.length >= needCoreMoves;
+          const parOk = sol.moves.length >= params.minPar;
+
+          const lvlObj = {
+            id: `rand_classic_${difficulty}_${cleanSeed}`,
+            isRandom: true,
+            num: "🎲",
+            seed: cleanSeed,
+            difficulty,
+            title: t().randLevelTitle(false, diffLabelMap[difficulty], cleanSeed),
+            grid,
+            exit: exitDef,
+            blocks,
+            precomputedPar: sol.moves.length,
+            parIsExact: sol.exact
+          };
+
+          if (bandOk && coreOk && parOk) return lvlObj;
+
+          const score =
+            (bandOk ? 100 : 0) + (coreOk ? 40 : 0) + (parOk ? 20 : 0) +
+            sol.moves.length * 0.5 + coreTravel * 2 + dist * 2 -
+            Math.abs(dist - targetDist) * 15;
+          if (score > bestScore) {
+            bestScore = score;
+            bestCandidate = lvlObj;
+          }
+          return null;
+        };
+
+        let hit = consider(initialBlocks, initialSol);
+        if (hit) return hit;
+
+        // 6b. 低 par 档位做“推障碍堵门”，只接受精确解。
+        if (params.minPar <= 4) {
+          const pushedBlocks = cgCloneBlocks(initialBlocks);
+          for (let k = 0; k < 2; k++) {
+            if (cgPushBlockersIntoExit(pushedBlocks, grid, exitPos, coreSize, 1, rng) === 0) break;
+            const sol = solveBitPackedBFS(grid, pushedBlocks, exitDef, 10000, "tmp", false, 120);
+            if (!sol || !sol.exact) continue;
+            hit = consider(pushedBlocks, sol);
+            if (hit) return hit;
+          }
+        }
+
+        if (difficulty === "easy") {
+          if (bestCandidate) return bestCandidate;
+          continue;
+        }
+
+        // 7. 短程反向漫步：少量搅动，避免解深度爆炸。
+        const allDirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
         const visitedKeys = new Set([packBlocksListToBigInt(blocksList)]);
-        const scrambleMoves = [];
-        let bestSnapshot = null;
-        let bestSnapRank = -1;
+        const snapshots = [];
+        const pushSnapshot = (score) => {
+          snapshots.push({ score, blocks: cgCloneBlocks(blocksList) });
+          snapshots.sort((a, b) => b.score - a.score);
+          if (snapshots.length > 3) snapshots.length = 3;
+        };
 
         for (let step = 0; step < params.walkSteps; step++) {
           const candidates = [];
           for (let i = 0; i < blocksList.length; i++) {
             const b = blocksList[i];
-            for (const dir of ALL_DIRS) {
-              const nx = b.pos[0] + dir[0], ny = b.pos[1] + dir[1], nz = b.pos[2] + dir[2];
-              if (nx < 0 || ny < 0 || nz < 0 || nx + b.size[0] > GX || ny + b.size[1] > GY || nz + b.size[2] > GZ) continue;
+            for (const dir of allDirs) {
+              const nextPos = [b.pos[0] + dir[0], b.pos[1] + dir[1], b.pos[2] + dir[2]];
+              if (
+                nextPos[0] < 0 || nextPos[1] < 0 || nextPos[2] < 0 ||
+                nextPos[0] + b.size[0] > GX || nextPos[1] + b.size[1] > GY || nextPos[2] + b.size[2] > GZ
+              ) continue;
               let blocked = false;
               for (let j = 0; j < blocksList.length; j++) {
                 if (i === j) continue;
                 const o = blocksList[j];
-                if (nx < o.pos[0] + o.size[0] && nx + b.size[0] > o.pos[0] &&
-                    ny < o.pos[1] + o.size[1] && ny + b.size[1] > o.pos[1] &&
-                    nz < o.pos[2] + o.size[2] && nz + b.size[2] > o.pos[2]) {
-                  blocked = true;
-                  break;
-                }
+                if (cgBoxesOverlap(nextPos, b.size, o.pos, o.size)) { blocked = true; break; }
               }
               if (blocked) continue;
 
               const oldPos = b.pos;
-              b.pos = [nx, ny, nz];
+              b.pos = nextPos;
               const nextKey = packBlocksListToBigInt(blocksList);
               b.pos = oldPos;
-
               if (visitedKeys.has(nextKey)) continue;
 
               let weight = 1.0;
               if (i === 0) {
-                const oldD = Math.abs(b.pos[0] - exitPos[0]) + Math.abs(b.pos[1] - exitPos[1]) + Math.abs(b.pos[2] - exitPos[2]);
-                const newD = Math.abs(nx - exitPos[0]) + Math.abs(ny - exitPos[1]) + Math.abs(nz - exitPos[2]);
-                if (newD > oldD) weight *= 3.5;
-              } else {
-                const entersExit =
-                  nx < exitPos[0] + coreSize[0] && nx + b.size[0] > exitPos[0] &&
-                  ny < exitPos[1] + coreSize[1] && ny + b.size[1] > exitPos[1] &&
-                  nz < exitPos[2] + coreSize[2] && nz + b.size[2] > exitPos[2];
-                if (entersExit) weight *= 2.5;
+                weight *= 0.05;
+              } else if (cgBoxesOverlap(nextPos, b.size, exitPos, coreSize)) {
+                weight *= 3.0;
+              } else if (cgBlockTouchesMaskAt(nextPos, b.size, tubeMask, grid)) {
+                weight *= 1.8;
               }
               candidates.push({ i, dir, nextKey, weight });
             }
           }
 
           if (candidates.length === 0) break;
-
           let sumW = 0;
           for (const c of candidates) sumW += c.weight;
           let r = rng() * sumW;
@@ -3003,58 +3204,23 @@
           blk.pos[1] += chosen.dir[1];
           blk.pos[2] += chosen.dir[2];
           visitedKeys.add(chosen.nextKey);
-          scrambleMoves.push({ blockId: blk.id, dir: chosen.dir, steps: 1 });
 
-          const c0 = blocksList[0];
-          const coreDist = Math.abs(c0.pos[0] - exitPos[0]) + Math.abs(c0.pos[1] - exitPos[1]) + Math.abs(c0.pos[2] - exitPos[2]);
+          const core = blocksList[0];
+          const coreDist = cgManhattan(core.pos, exitPos);
           if (coreDist > 0) {
-            let exitBlockers = 0;
-            for (let k = 1; k < blocksList.length; k++) {
-              const o = blocksList[k];
-              if (o.pos[0] < exitPos[0] + coreSize[0] && o.pos[0] + o.size[0] > exitPos[0] &&
-                  o.pos[1] < exitPos[1] + coreSize[1] && o.pos[1] + o.size[1] > exitPos[1] &&
-                  o.pos[2] < exitPos[2] + coreSize[2] && o.pos[2] + o.size[2] > exitPos[2]) {
-                exitBlockers++;
-              }
-            }
-            const rank = coreDist * 4 + exitBlockers * 3 + scrambleMoves.length * 0.25;
-            if (rank > bestSnapRank) {
-              bestSnapRank = rank;
-              bestSnapshot = {
-                blocks: blocksList.map(b => ({ ...b, pos: [...b.pos], size: [...b.size] }))
-              };
-            }
+            const exitBlockers = cgCountExitBlockers(blocksList, exitPos, coreSize);
+            const tubeBlockers = cgCountBlocksTouchingMask(blocksList, tubeMask, grid);
+            pushSnapshot(
+              -Math.abs(coreDist - targetDist) * 10 + exitBlockers * 4 + tubeBlockers * 1.5 + step * 0.05
+            );
           }
         }
 
-        if (!bestSnapshot) continue;
-
-        // 5. 求解器校准：只接受精确解。逆向打乱序列长度不等于难度（可能虚高数倍），
-        //    绝不能当作 par；求解失败就放弃这个候选，继续尝试下一个盘面。
-        const sol = solveBitPackedBFS(grid, bestSnapshot.blocks, exitDef, 180000, "tmp", false, 180);
-        if (!sol || !sol.exact || sol.moves.length < 1) continue;
-        const finalMoves = sol.moves;
-        const isExact = true;
-
-        if (finalMoves.length >= 1) {
-          const lvlObj = {
-            id: `rand_classic_${difficulty}_${cleanSeed}`,
-            isRandom: true,
-            num: "🎲",
-            seed: cleanSeed,
-            difficulty,
-            title: t().randLevelTitle(false, diffLabelMap[difficulty], cleanSeed),
-            grid,
-            exit: exitDef,
-            blocks: bestSnapshot.blocks,
-            precomputedPar: finalMoves.length,
-            parIsExact: isExact
-          };
-          if (finalMoves.length >= params.minPar) return lvlObj;
-          if (finalMoves.length > bestScore) {
-            bestScore = finalMoves.length;
-            bestCandidate = lvlObj;
-          }
+        // 8. 深盘面交给加权 A* 快速拿可行解；par 标记为参考值。
+        for (const snap of snapshots.slice(0, 2)) {
+          const sol = solveBitPackedBFS(grid, snap.blocks, exitDef, 15000, "tmp", false, 150);
+          hit = consider(snap.blocks, sol);
+          if (hit) return hit;
         }
       }
 
