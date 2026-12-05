@@ -202,7 +202,8 @@ describe("solver 原理：BFS 最优性的独立 oracle 交叉验证", () => {
       // 大状态池 + 长预算：确保走的是严格 BFS 而非 A* 兜底（与 solver.test 的 c_04 处理一致）
       const result = solve(level.grid, level.blocks, level.exit, {
         maxStates: 1_000_000,
-        timeBudgetMs: 20_000,
+        // c_04/c_05 实测 19~20s 收敛，20s 预算会随机器负载随机失败。
+        timeBudgetMs: 60_000,
         levelId: `oracle-${level.id}`
       });
       expect(result?.exact, `${level.id} must be exact`).toBe(true);

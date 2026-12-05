@@ -59,4 +59,4 @@ export interface SolveOptions {
   astarOnly?: boolean;
 }
 
-export const MAX_SOLVER_BLOCKS = 24;
+export const MAX_SOLVER_BLOCKS = 32;

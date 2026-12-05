@@ -2,9 +2,28 @@ import { cloneBlocks, findOverlap, settleGravity } from "./physics";
 import { PALETTE } from "./levels.generated";
 import { solve } from "./solver";
 import { MAX_SOLVER_BLOCKS } from "./types";
-import type { BlockDef, Difficulty, ExitDef, GameMode, Level, SolveResult, Vec3 } from "./types";
+import type { BlockDef, Difficulty, ExitDef, GameMode, Level, Move, SolveResult, Vec3 } from "./types";
 
 const SEED_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/**
+ * 生成阶段先填到 24 块，剩下的交给 densifyClassic 补到 MAX_SOLVER_BLOCKS。
+ * 一次填到 32 会让初始盘面直接堵死走廊，A* 校准和漫步都变慢一个量级。
+ */
+const MAX_GENERATED_BLOCKS = 24;
+
+/** 补块阶段最多试填多少次（每次都要重解一遍验证，是生成耗时的大头）。 */
+const FILL_MAX_TRIES = 14;
+
+/**
+ * 补块后的复解预算。
+ *
+ * 补进去的块虽然不影响原解（安全格证明过），却会改变 A* 的搜索顺序：
+ * 实测同一个 medium 盘面补 3 块后，从 8000 状态可解劣化到要 30 万状态。
+ * 关卡本身仍然有解，但"能解"和"便宜地能解"是两回事——这里守住后者，
+ * 否则求解器（以及依赖它的测试/提示功能）会被这种盘面拖死。
+ */
+const FILL_VERIFY_STATES = 20000;
 
 export function generateSeedCode(len = 6): string {
   let out = "";
@@ -58,6 +77,8 @@ interface ClassicParams {
   bfsCap: number;
   minCoreMoves: number;
   extraPocket: number;
+  /** 补块阶段允许的 par 上限；填得越满 par 越高，低难度档位要靠它压住。 */
+  fillMaxPar: number;
 }
 
 const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
@@ -71,7 +92,8 @@ const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
     maxTry: 5,
     bfsCap: 30000,
     minCoreMoves: 1,
-    extraPocket: 3
+    extraPocket: 3,
+    fillMaxPar: 5
   },
   medium: {
     grids: [
@@ -83,7 +105,8 @@ const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
     maxTry: 8,
     bfsCap: 30000,
     minCoreMoves: 2,
-    extraPocket: 3
+    extraPocket: 3,
+    fillMaxPar: 19
   },
   hard: {
     grids: [
@@ -95,7 +118,8 @@ const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
     maxTry: 12,
     bfsCap: 30000,
     minCoreMoves: 2,
-    extraPocket: 4
+    extraPocket: 4,
+    fillMaxPar: 999
   }
 };
 
@@ -354,6 +378,159 @@ function pushBlockersIntoExit(
  * 4. 漫步阶段保持核心远离出口，并把障碍滑块往走廊和出口里赶；
  * 5. 求解后同时校验距离档位、核心移动次数与精确 par。
  */
+/** 解路径上被任何块占用过的格子掩码（含初始态与每一步的落点）。 */
+function touchedMask(grid: Vec3, blocks: readonly BlockDef[], moves: readonly Move[]): Uint8Array {
+  const [GX, GY, GZ] = grid;
+  const mask = new Uint8Array(GX * GY * GZ);
+  const cur = cloneBlocks(blocks);
+  const mark = (): void => {
+    for (const b of cur) {
+      for (let dx = 0; dx < b.size[0]; dx++) {
+        for (let dy = 0; dy < b.size[1]; dy++) {
+          for (let dz = 0; dz < b.size[2]; dz++) {
+            mask[b.pos[0] + dx + GX * (b.pos[1] + dy + GY * (b.pos[2] + dz))] = 1;
+          }
+        }
+      }
+    }
+  };
+  mark();
+  for (const m of moves) {
+    const b = cur.find((x) => x.id === m.blockId);
+    if (!b) continue;
+    const from: Vec3 = [b.pos[0], b.pos[1], b.pos[2]];
+    // 经典模式一次滑动可以走多格，中间每一格都要算“占用过”：
+    // 只记落点的话，补块会填进滑行路径上，把原解堵死。
+    for (let k = 1; k <= m.steps; k++) {
+      b.pos = [from[0] + m.dir[0] * k, from[1] + m.dir[1] * k, from[2] + m.dir[2] * k];
+      mark();
+    }
+  }
+  return mask;
+}
+
+/**
+ * 补块：把随机关里剩下的空位填满。
+ *
+ * 空位几乎全部来自核心走廊，但"整条解路径上从没被任何块占用过"的格子可以直接填：
+ * 原解依然成立，par 和精确性都不变，等于免费涨密度。剩下的走廊本体逐块试填，
+ * 每填一块重新求解验证，失败即回滚。
+ *
+ * 密度和难度在这里并不对立——填得越满，核心越难直冲，par 反而上升。
+ * 低难度档位靠 fillMaxPar 压住这个上升，避免"简单关"被填成中等关。
+ */
+function densifyClassic(level: Level, difficulty: Difficulty, params: ClassicParams, seed: string): Level {
+  const grid = level.grid;
+  const [GX, GY, GZ] = grid;
+  const blocks = cloneBlocks(level.blocks);
+
+  const baseSol = solve(grid, cloneBlocks(blocks), level.exit, {
+    maxStates: 8000,
+    levelId: "tmp",
+    isGravity: false,
+    noDeadline: true,
+    astarOnly: true
+  });
+  if (!baseSol) return level;
+
+  const rng = mulberry32(hashSeed(`classic:fill:v1:${difficulty}:${seed}`));
+  const touched = touchedMask(grid, blocks, baseSol.moves);
+  const occ = new Uint8Array(GX * GY * GZ);
+  for (const b of blocks) {
+    for (let dx = 0; dx < b.size[0]; dx++) {
+      for (let dy = 0; dy < b.size[1]; dy++) {
+        for (let dz = 0; dz < b.size[2]; dz++) {
+          occ[b.pos[0] + dx + GX * (b.pos[1] + dy + GY * (b.pos[2] + dz))] = 1;
+        }
+      }
+    }
+  }
+
+  const safeCells: Vec3[] = [];
+  const riskyCells: Vec3[] = [];
+  for (let x = 0; x < GX; x++) {
+    for (let y = 0; y < GY; y++) {
+      for (let z = 0; z < GZ; z++) {
+        const i = x + GX * (y + GY * z);
+        if (occ[i] !== 0) continue;
+        (touched[i] === 0 ? safeCells : riskyCells).push([x, y, z]);
+      }
+    }
+  }
+  for (const arr of [safeCells, riskyCells]) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+
+  let seq = 0;
+  const addFiller = (cell: Vec3): void => {
+    blocks.push({ id: `f${seq++}`, isCore: false, size: [1, 1, 1], pos: cell, color: PALETTE.clay });
+  };
+
+  // 1. 安全格：解路径从未经过，原解依然有效，无需验证。
+  for (const cell of safeCells) {
+    if (blocks.length >= MAX_SOLVER_BLOCKS) break;
+    addFiller(cell);
+  }
+
+  // 2. 走廊格：逐块试填 + 重新求解，解不出或 par 超标就回滚。
+  //    试填次数写死而不是按墙钟截断：按时间截断会让同一 seed 在不同机器上出不同的关。
+  let par = level.precomputedPar;
+  let tries = 0;
+  let kept = 0;
+  for (const cell of riskyCells) {
+    if (blocks.length >= MAX_SOLVER_BLOCKS) break;
+    if (tries++ >= FILL_MAX_TRIES) break;
+    addFiller(cell);
+    const sol = solve(grid, cloneBlocks(blocks), level.exit, {
+      maxStates: 2500,
+      levelId: "tmp",
+      isGravity: false,
+      noDeadline: true,
+      astarOnly: true
+    });
+    if (sol && sol.moves.length <= params.fillMaxPar) {
+      par = sol.moves.length;
+      kept++;
+    } else {
+      blocks.pop();
+    }
+  }
+
+  if (blocks.length === level.blocks.length) return level;
+
+  // 补完必须还能“便宜地”解出来，否则整关回退到未补块版本。
+  if (difficulty !== "easy") {
+    const verify = solve(grid, cloneBlocks(blocks), level.exit, {
+      maxStates: FILL_VERIFY_STATES,
+      levelId: "tmp",
+      isGravity: false,
+      noDeadline: true,
+      astarOnly: true
+    });
+    if (!verify) return level;
+    // 只填了安全格时原解依然是最优解，par 和精确性都不用重新校准。
+    if (kept === 0) return { ...level, blocks };
+    return { ...level, blocks, precomputedPar: par };
+  }
+
+  // 只填了安全格时原解依然是最优解，par 和精确性都不用重新校准。
+  if (kept === 0) return { ...level, blocks };
+
+  // 3. easy 必须保持精确 par：补完再跑一次 BFS，拿不到就整关回退。
+  const exact = solve(grid, cloneBlocks(blocks), level.exit, {
+    maxStates: params.bfsCap,
+    levelId: "tmp",
+    isGravity: false,
+    noDeadline: true,
+    bfsOnly: true
+  });
+  if (!exact) return level;
+  return { ...level, blocks, precomputedPar: exact.moves.length, parIsExact: true };
+}
+
 export function generateClassicLevel(difficulty: Difficulty, seed: string): Level | null {
   const params = CLASSIC_PARAMS[difficulty];
   let bestCandidate: Level | null = null;
@@ -500,7 +677,7 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
     ];
 
     for (const [cx, cy, cz] of remainCells) {
-      if (blocksList.length >= MAX_SOLVER_BLOCKS) break;
+      if (blocksList.length >= MAX_GENERATED_BLOCKS) break;
       if (occ[idxOf(cx, cy, cz)] !== 0) continue;
       let chosenShp: Vec3 = [1, 1, 1];
       const shapePool =
@@ -616,8 +793,11 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       return null;
     };
 
+    // 通关后再补块：走廊空位是"空荡荡"的根源，补完 par 还会顺带上升。
+    const accept = (hit: Level): Level => densifyClassic(hit, difficulty, params, seed);
+
     const exactHit = consider(initialBlocks, initialSol);
-    if (exactHit) return exactHit;
+    if (exactHit) return accept(exactHit);
 
     // 6b. 浅层加难：只对低 par 档位做“推障碍堵门”，保持精确 BFS 可校准。
     if (difficulty === "easy") {
@@ -632,7 +812,7 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
           bfsOnly: true
         });
         const hit = consider(pushedBlocks, sol);
-        if (hit) return hit;
+        if (hit) return accept(hit);
       }
     }
 
@@ -749,11 +929,11 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
         astarOnly: true
       });
       const hit = consider(snap.blocks, sol);
-      if (hit) return hit;
+      if (hit) return accept(hit);
     }
   }
 
-  return bestCandidate;
+  return bestCandidate ? densifyClassic(bestCandidate, difficulty, params, seed) : null;
 }
 
 /** 重力模式：多层支撑塌落结构 + 每次横移后立即沉降 + 精确解校准。 */

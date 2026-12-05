@@ -2363,7 +2363,15 @@
      * ============================================================================
      */
     // 随机关可能填满 3×3×4 网格（20 块），求解器必须能覆盖，否则会退化成「打乱步数」
-    const MAX_ASTAR_BLOCKS = 24;
+    // 求解器上限：densifyClassic 补块最多能到 32 块。
+    const MAX_ASTAR_BLOCKS = 32;
+    // 生成阶段先只填到 24 块，剩下的交给补块；一次填到 32 会堵死走廊、慢一个量级。
+    const MAX_GENERATED_BLOCKS = 24;
+    // 补块阶段最多试填多少次（每次都要重解验证，是生成耗时的大头）。
+    const FILL_MAX_TRIES = 14;
+    // 补块后的复解预算：补进去的块不影响原解，却会改变 A* 搜索顺序
+    // （实测补 3 块可从 8000 状态可解劣化到 30 万），这里守住“便宜地能解”。
+    const FILL_VERIFY_STATES = 20000;
     const MAX_ASTAR_STATES = 185000;
     const ASTAR_POS_POOL = new Uint8Array(MAX_ASTAR_STATES * MAX_ASTAR_BLOCKS * 3);
     const ASTAR_PARENT_POOL = new Int32Array(MAX_ASTAR_STATES);
@@ -2927,12 +2935,129 @@
       return pushed;
     }
 
+    // 解路径上被任何块占用过的格子掩码（含初始态与每一步的落点）。
+    function cgTouchedMask(grid, blocks, moves) {
+      const [GX, GY, GZ] = grid;
+      const mask = new Uint8Array(GX * GY * GZ);
+      const cur = cgCloneBlocks(blocks);
+      const mark = () => {
+        for (const b of cur) {
+          for (let dx = 0; dx < b.size[0]; dx++) {
+            for (let dy = 0; dy < b.size[1]; dy++) {
+              for (let dz = 0; dz < b.size[2]; dz++) {
+                mask[b.pos[0] + dx + GX * (b.pos[1] + dy + GY * (b.pos[2] + dz))] = 1;
+              }
+            }
+          }
+        }
+      };
+      mark();
+      for (const m of moves) {
+        const b = cur.find((x) => x.id === m.blockId);
+        if (!b) continue;
+        const from = [b.pos[0], b.pos[1], b.pos[2]];
+        // 经典模式一次滑动可走多格，中间每格都算“占用过”：
+        // 只记落点的话，补块会填进滑行路径上，把原解堵死。
+        for (let k = 1; k <= m.steps; k++) {
+          b.pos = [from[0] + m.dir[0] * k, from[1] + m.dir[1] * k, from[2] + m.dir[2] * k];
+          mark();
+        }
+      }
+      return mask;
+    }
+
+    // 补块：空位几乎全来自核心走廊，但"解路径上从没被占用过"的格子可以直接填，
+    // 原解依然成立（par 与精确性都不变）；剩下的走廊格逐块试填 + 重解验证。
+    // 填得越满核心越难直冲，par 反而上升，所以密度和难度在这里并不对立。
+    function cgDensifyClassic(level, difficulty, params, cleanSeed) {
+      const grid = level.grid;
+      const [GX, GY, GZ] = grid;
+      const blocks = cgCloneBlocks(level.blocks);
+
+      const baseSol = solveBitPackedBFS(grid, cgCloneBlocks(blocks), level.exit, 8000, "tmp", false, 400, true);
+      if (!baseSol) return level;
+
+      const rng = mulberry32(hashSeed(`classic:fill:v1:${difficulty}:${cleanSeed}`));
+      const touched = cgTouchedMask(grid, blocks, baseSol.moves);
+      const occ = new Uint8Array(GX * GY * GZ);
+      for (const b of blocks) {
+        for (let dx = 0; dx < b.size[0]; dx++) {
+          for (let dy = 0; dy < b.size[1]; dy++) {
+            for (let dz = 0; dz < b.size[2]; dz++) {
+              occ[b.pos[0] + dx + GX * (b.pos[1] + dy + GY * (b.pos[2] + dz))] = 1;
+            }
+          }
+        }
+      }
+
+      const safeCells = [];
+      const riskyCells = [];
+      for (let x = 0; x < GX; x++) {
+        for (let y = 0; y < GY; y++) {
+          for (let z = 0; z < GZ; z++) {
+            const i = x + GX * (y + GY * z);
+            if (occ[i] !== 0) continue;
+            (touched[i] === 0 ? safeCells : riskyCells).push([x, y, z]);
+          }
+        }
+      }
+      for (const arr of [safeCells, riskyCells]) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(rng() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+      }
+
+      let seq = 0;
+      const addFiller = (cell) => {
+        blocks.push({ id: `f${seq++}`, isCore: false, size: [1, 1, 1], pos: cell, color: PALETTE.clay });
+      };
+
+      for (const cell of safeCells) {
+        if (blocks.length >= MAX_ASTAR_BLOCKS) break;
+        addFiller(cell);
+      }
+
+      let par = level.precomputedPar;
+      let tries = 0;
+      let kept = 0;
+      for (const cell of riskyCells) {
+        if (blocks.length >= MAX_ASTAR_BLOCKS) break;
+        if (tries++ >= FILL_MAX_TRIES) break;
+        addFiller(cell);
+        const sol = solveBitPackedBFS(grid, cgCloneBlocks(blocks), level.exit, 2500, "tmp", false, 120, true);
+        if (sol && sol.moves.length <= params.fillMaxPar) {
+          par = sol.moves.length;
+          kept++;
+        } else {
+          blocks.pop();
+        }
+      }
+
+      if (blocks.length === level.blocks.length) return level;
+
+      // 补完必须还能“便宜地”解出来，否则整关回退到未补块版本。
+      if (difficulty !== "easy") {
+        const verify = solveBitPackedBFS(grid, cgCloneBlocks(blocks), level.exit, FILL_VERIFY_STATES, "tmp", false, 600, true);
+        if (!verify) return level;
+        if (kept === 0) return { ...level, blocks };
+        return { ...level, blocks, precomputedPar: par };
+      }
+
+      // 只填了安全格时原解依然最优，par 与精确性都不必重算。
+      if (kept === 0) return { ...level, blocks };
+
+      const exact = solveBitPackedBFS(grid, cgCloneBlocks(blocks), level.exit, params.bfsCap, "tmp", false, 1500, false, true);
+      if (!exact) return level;
+      return { ...level, blocks, precomputedPar: exact.moves.length, parIsExact: true };
+    }
+
     async function generateClassicRandomLevelAsync(difficulty, cleanSeed) {
       const diffLabelMap = { easy: t().diffEasy, medium: t().diffMedium, hard: t().diffHard };
       const params = {
-        easy:   { grids: [[4, 3, 3], [3, 3, 4]], walkSteps: 12, minPar: 5, maxTry: 5, bfsCap: 30000, minCoreMoves: 1, extraPocket: 3 },
-        medium: { grids: [[4, 4, 3], [4, 3, 4]], walkSteps: 12, minPar: 8, maxTry: 8, bfsCap: 30000, minCoreMoves: 2, extraPocket: 3 },
-        hard:   { grids: [[4, 4, 3], [5, 4, 3]], walkSteps: 16, minPar: 10, maxTry: 12, bfsCap: 30000, minCoreMoves: 2, extraPocket: 4 }
+        easy:   { grids: [[4, 3, 3], [3, 3, 4]], walkSteps: 12, minPar: 5, maxTry: 5, bfsCap: 30000, minCoreMoves: 1, extraPocket: 3, fillMaxPar: 5 },
+        medium: { grids: [[4, 4, 3], [4, 3, 4]], walkSteps: 12, minPar: 8, maxTry: 8, bfsCap: 30000, minCoreMoves: 2, extraPocket: 3, fillMaxPar: 19 },
+        hard:   { grids: [[4, 4, 3], [5, 4, 3]], walkSteps: 16, minPar: 10, maxTry: 12, bfsCap: 30000, minCoreMoves: 2, extraPocket: 4, fillMaxPar: 999 }
       }[difficulty];
       const distWeights = {
         easy: [0.1, 0.22, 0.3, 0.22, 0.1, 0.06],
@@ -3053,7 +3178,7 @@
         const plateShapes = [[2, 1, 2], [2, 2, 1], [1, 2, 2]];
 
         for (const [cx, cy, cz] of remainCells) {
-          if (blocksList.length >= MAX_ASTAR_BLOCKS) break;
+          if (blocksList.length >= MAX_GENERATED_BLOCKS) break;
           if (occ[idxOf(cx, cy, cz)] !== 0) continue;
           let chosenShp = [1, 1, 1];
           const shapePool = (!plateUsed && difficulty !== "easy" && rng() < 0.35)
@@ -3139,8 +3264,11 @@
           return null;
         };
 
+        // 通关后再补块：走廊空位是"空荡荡"的根源，补完 par 还会顺带上升。
+        const accept = (lvl) => cgDensifyClassic(lvl, difficulty, params, cleanSeed);
+
         let hit = consider(initialBlocks, initialSol);
-        if (hit) return hit;
+        if (hit) return accept(hit);
 
         // 6b. easy 做“推障碍堵门”，只接受精确解。
         if (difficulty === "easy") {
@@ -3150,7 +3278,7 @@
             const sol = solveBitPackedBFS(grid, pushedBlocks, exitDef, 10000, "tmp", false, 120);
             if (!sol || !sol.exact) continue;
             hit = consider(pushedBlocks, sol);
-            if (hit) return hit;
+            if (hit) return accept(hit);
           }
         }
 
@@ -3234,11 +3362,11 @@
         for (const snap of snapshots.slice(0, 2)) {
           const sol = solveBitPackedBFS(grid, snap.blocks, exitDef, 10000, "tmp", false, 150, true);
           hit = consider(snap.blocks, sol);
-          if (hit) return hit;
+          if (hit) return accept(hit);
         }
       }
 
-      return bestCandidate;
+      return bestCandidate ? cgDensifyClassic(bestCandidate, difficulty, params, cleanSeed) : null;
     }
 
     // 重力模式专用生成器：构建多层垂直支撑塌落结构并保证 100% 可解

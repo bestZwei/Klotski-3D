@@ -41,7 +41,9 @@ describe("solver", () => {
         const needsBigPool = level.id === "c_04" || level.id === "c_05";
         const result = solve(level.grid, level.blocks, level.exit, {
           maxStates: needsBigPool ? 1_000_000 : 300_000,
-          timeBudgetMs: needsBigPool ? 20_000 : 5_000,
+          // c_04/c_05 实测要 19~20s 才收敛，卡在 20s 上会随机器负载随机翻车；
+          // 这里的时间预算只是防挂死，不是被测断言，给足余量。
+          timeBudgetMs: needsBigPool ? 60_000 : 5_000,
           levelId: level.id,
           isGravity: mode === "gravity"
         });

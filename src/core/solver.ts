@@ -17,6 +17,7 @@ const ASTAR_WEIGHT = 1.65;
 const HEURISTIC_DIST_WEIGHT = 1.4;
 const HEURISTIC_BLOCKER_WEIGHT = 0.6;
 let poolCapacity = 0;
+let poolStride = 0;
 
 let ASTAR_POS_POOL = new Uint8Array(0);
 let ASTAR_PARENT_POOL = new Int32Array(0);
@@ -31,11 +32,16 @@ const ASTAR_SORT_ORDER = new Uint8Array(MAX_SOLVER_BLOCKS);
 let cachedSolKey = "";
 let cachedSolResult: SolveResult | null = null;
 
-function ensurePools(states: number): number {
+function ensurePools(states: number, blocks: number): number {
   const cap = Math.max(1, Math.min(states, MAX_POOL_STATES));
-  if (cap <= poolCapacity) return poolCapacity;
+  const stride = Math.max(1, blocks);
+  // 状态池的步长就是本次的块数——下面所有下标都是 `state * n * 3`，
+  // 所以按 cap × n 精确开池即可。固定乘 MAX_SOLVER_BLOCKS 会白占 3–4 倍内存，
+  // 内置 8 块关卡也要吃满 32 倍步长，大搜索（如 c_04 的 100 万状态）直接掉出时间预算。
+  if (cap <= poolCapacity && stride <= poolStride) return poolCapacity;
   poolCapacity = cap;
-  ASTAR_POS_POOL = new Uint8Array(cap * MAX_SOLVER_BLOCKS * 3);
+  poolStride = stride;
+  ASTAR_POS_POOL = new Uint8Array(poolCapacity * poolStride * 3);
   ASTAR_PARENT_POOL = new Int32Array(cap);
   ASTAR_G_COST = new Uint16Array(cap);
   ASTAR_MOVE_BLK = new Uint8Array(cap);
@@ -67,17 +73,17 @@ export function solve(
   exitDef: ExitDef,
   options: SolveOptions = {}
 ): SolveResult | null {
+  const n = blocksState.length;
+  if (n === 0 || n > MAX_SOLVER_BLOCKS) return null;
+
   const maxStates = options.maxStates ?? DEFAULT_MAX_STATES;
-  const stateCap = Math.min(maxStates, ensurePools(maxStates));
+  const stateCap = Math.min(maxStates, ensurePools(maxStates, n));
   const levelId = options.levelId ?? "tmp";
   const isGravity = options.isGravity ?? false;
   const timeBudgetMs = options.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS;
   const noDeadline = options.noDeadline ?? false;
   const bfsOnly = options.bfsOnly ?? false;
   const astarOnly = options.astarOnly ?? false;
-
-  const n = blocksState.length;
-  if (n === 0 || n > MAX_SOLVER_BLOCKS) return null;
 
   const coreIdx = blocksState.findIndex((b) => b.isCore);
   if (coreIdx < 0) return null;
