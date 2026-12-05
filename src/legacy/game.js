@@ -514,7 +514,7 @@ const THREE = { ...ThreeModule, OrbitControls };
 
         const tileTint = new THREE.Mesh(
           new THREE.PlaneGeometry(tileW, tileD),
-          new THREE.MeshBasicMaterial({ color: 0xd99b26, transparent: true, opacity: 0.18, depthWrite: false })
+          new THREE.MeshBasicMaterial({ color: 0xe8c266, transparent: true, opacity: 0.13, depthWrite: false })
         );
         tileTint.rotation.x = -Math.PI / 2;
         tileTint.position.set(eCenter.x, 0.0025, eCenter.z);
@@ -523,7 +523,7 @@ const THREE = { ...ThreeModule, OrbitControls };
 
         const tileBorder = new THREE.LineSegments(
           new THREE.EdgesGeometry(new THREE.PlaneGeometry(tileW, tileD)),
-          new THREE.LineBasicMaterial({ color: 0xc87d1a, transparent: true, opacity: 0.72, depthWrite: false })
+          new THREE.LineBasicMaterial({ color: 0xb08a4a, transparent: true, opacity: 0.42, depthWrite: false })
         );
         tileBorder.rotation.x = -Math.PI / 2;
         tileBorder.position.set(eCenter.x, 0.003, eCenter.z);
@@ -534,8 +534,8 @@ const THREE = { ...ThreeModule, OrbitControls };
           exitDef.size[0] - 0.04,
           exitDef.size[1] - 0.04,
           exitDef.size[2] - 0.04,
-          0xc87d1a,
-          0.74
+          0xb08a4a,
+          0.5
         );
         brackets.position.copy(eCenter);
         boardGroup.add(brackets);
@@ -557,26 +557,46 @@ const THREE = { ...ThreeModule, OrbitControls };
         const frameT = 0.06;
         const frameD = 0.072;
         const frameZ = frameD / 2 + 0.02;
-        const frameMat = new THREE.MeshStandardMaterial({
-          color: 0xe8c266,
-          emissive: 0x4a3c12,
-          emissiveIntensity: 0.22,
-          roughness: 0.45,
-          metalness: 0.08,
-          flatShading: false,
-          transparent: false,
-          opacity: 1.0,
-          depthWrite: true
-        });
 
-        const leftBar = new THREE.Mesh(new THREE.BoxGeometry(frameT, openH + frameT, frameD), frameMat);
+        // 出口门框改为「黑白终点线」：用黑白交替的短段拼出棋盘格条纹，
+        // 不用纹理（避免 clearGroupSafely 不释放纹理导致重建关卡时泄漏）
+        const checkLight = new THREE.MeshStandardMaterial({
+          color: 0xfbf8f2,
+          roughness: 0.5,
+          metalness: 0
+        });
+        const checkDark = new THREE.MeshStandardMaterial({
+          color: 0x2e2a26,
+          roughness: 0.58,
+          metalness: 0
+        });
+        const CHECK_CELL = 0.105;
+        function buildCheckeredBar(length, axis, thickness = frameT, depth = frameD) {
+          // axis = "y" 竖向门柱，沿高度分段；axis = "x" 横梁/底槛，沿宽度分段
+          const count = Math.max(5, Math.round(length / CHECK_CELL));
+          const seg = length / count;
+          const bar = new THREE.Group();
+          for (let i = 0; i < count; i++) {
+            const geo = axis === "y"
+              ? new THREE.BoxGeometry(thickness, seg + 0.002, depth)
+              : new THREE.BoxGeometry(seg + 0.002, thickness, depth);
+            const piece = new THREE.Mesh(geo, i % 2 === 0 ? checkLight : checkDark);
+            const offset = -length / 2 + seg * (i + 0.5);
+            if (axis === "y") piece.position.y = offset;
+            else piece.position.x = offset;
+            bar.add(piece);
+          }
+          return bar;
+        }
+
+        const leftBar = buildCheckeredBar(openH + frameT, "y");
         leftBar.position.set(-openW / 2 - frameT / 2, frameT / 2, frameZ);
-        const rightBar = new THREE.Mesh(new THREE.BoxGeometry(frameT, openH + frameT, frameD), frameMat);
+        const rightBar = buildCheckeredBar(openH + frameT, "y");
         rightBar.position.set(openW / 2 + frameT / 2, frameT / 2, frameZ);
-        const topBar = new THREE.Mesh(new THREE.BoxGeometry(openW + frameT * 2, frameT, frameD), frameMat);
+        const topBar = buildCheckeredBar(openW + frameT * 2, "x");
         topBar.position.set(0, openH / 2 + frameT / 2, frameZ);
-        const sillBar = new THREE.Mesh(new THREE.BoxGeometry(openW + frameT * 2, 0.038, frameD + 0.02), frameMat);
-        sillBar.position.set(0, -openH / 2 + 0.019, frameZ);
+        const sillBar = buildCheckeredBar(openW + frameT * 2, "x", 0.042, frameD + 0.02);
+        sillBar.position.set(0, -openH / 2 + 0.021, frameZ);
 
         const arrowGeom = new THREE.ConeGeometry(0.14, 0.26, 3);
         arrowGeom.rotateX(Math.PI / 2);
