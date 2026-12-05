@@ -4142,15 +4142,18 @@
         clearGroupSafely(ghostGroup);
         clearGroupSafely(projGroup);
 
-        const focusId = dragState ? dragState.block.id : (hoveredId || selectedId || (hintMove && hintMove.blockId));
+        // 悬停落点绿框时锁定其来源块，避免鼠标从块移到绿框的过程中焦点偷偷切换到别的块
+        const focusId = dragState ? dragState.block.id : (hoveredGhostAction ? hoveredGhostAction.blockId : (hoveredId || selectedId || (hintMove && hintMove.blockId)));
         const focusBlock = blocks.find(b => b.id === focusId);
+        const ghostSourceId = hoveredGhostAction ? hoveredGhostAction.blockId : null;
 
         blocks.forEach(b => {
           const inLayer = activeLayer === -1 || (activeLayer >= b.pos[1] && activeLayer < b.pos[1] + b.size[1]);
+          const isGhostSource = b.id === ghostSourceId && !isWinning;
           let targetOpacity = 1.0;
-          if (!inLayer) {
+          if (!inLayer && !isGhostSource) {
             targetOpacity = 0.08;
-          } else if (xrayMode && focusId && b.id !== focusId) {
+          } else if (xrayMode && focusId && b.id !== focusId && !isGhostSource) {
             targetOpacity = 0.22;
           } else if (xrayMode && !focusId) {
             targetOpacity = 0.42;
@@ -4167,13 +4170,14 @@
 
           b.mesh.traverse(child => {
             if (child.userData && child.userData.isEdgeWire) {
-              child.material.opacity = isSemi ? 0.36 : 0.22;
+              child.material.opacity = isGhostSource ? 0.95 : (isSemi ? 0.36 : 0.22);
             }
           });
 
-          b.hoverLift = (b.id === focusId && !isWinning) ? 0.024 : 0;
+          b.hoverLift = isGhostSource ? 0.05 : ((b.id === focusId && !isWinning) ? 0.024 : 0);
           mat.emissive.setHex(
             hintMove && hintMove.blockId === b.id ? 0x3d2310 :
+            isGhostSource ? 0x6b3a12 :
             (b.id === focusId ? 0x1a1511 : 0x000000)
           );
         });
@@ -4261,6 +4265,28 @@
             edgeLines.position.copy(wCenter);
             ghostGroup.add(edgeLines);
 
+            // 悬停绿框时画出「来源块 → 落点」的实线，明确告诉你点下去会移动哪一个块
+            const isHoveredGhost = hoveredGhostAction &&
+              hoveredGhostAction.blockId === focusBlock.id &&
+              hoveredGhostAction.steps === step &&
+              hoveredGhostAction.dir[0] === dir[0] &&
+              hoveredGhostAction.dir[1] === dir[1] &&
+              hoveredGhostAction.dir[2] === dir[2];
+            if (isHoveredGhost) {
+              const link = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([startCenter, wCenter]),
+                new THREE.LineBasicMaterial({
+                  color: 0xe67e22,
+                  transparent: true,
+                  opacity: 0.95,
+                  depthWrite: false,
+                  depthTest: false
+                })
+              );
+              link.renderOrder = 998;
+              ghostGroup.add(link);
+            }
+
             // 焦点块自身的落点已用琥珀色幽灵直接标出，这里只补充其他被连带块的下落预告
             if (gravityPreview && activeHL) {
               gravityPreview.drops.forEach((dropCells, affId) => {
@@ -4301,9 +4327,14 @@
         raycaster.setFromCamera(pointer, camera);
         const hits = raycaster.intersectObjects(ghostGroup.children, false);
         let best = null;
+        let bestDistance = Infinity;
         for (const h of hits) {
           const act = h.object.userData.ghostAction;
-          if (act && (!best || act.steps > best.steps)) best = act;
+          // 多个虚影重叠时取射线命中最近的那个，符合「点哪个就是哪个」的直觉
+          if (act && h.distance < bestDistance) {
+            best = act;
+            bestDistance = h.distance;
+          }
         }
         return best;
       }
