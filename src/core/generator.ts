@@ -79,6 +79,12 @@ interface ClassicParams {
   extraPocket: number;
   /** 补块阶段允许的 par 上限；填得越满 par 越高，低难度档位要靠它压住。 */
   fillMaxPar: number;
+  /** 核心形状权重，顺序：[1×1×1, 薄片2×1, 竖条1×2, 大块2×2]。 */
+  coreWeights: readonly number[];
+  /** par 目标区间；超出上界就换 attempt，保证难度阶梯。 */
+  maxPar: number;
+  /** 大核心（2×2）专用盘面，避免 2 格宽走廊吃掉三分之一格子。 */
+  largeGrids: Vec3[];
 }
 
 const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
@@ -89,11 +95,17 @@ const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
     ],
     walkSteps: 12,
     minPar: 5,
-    maxTry: 5,
+    maxTry: 10,
     bfsCap: 30000,
     minCoreMoves: 1,
     extraPocket: 3,
-    fillMaxPar: 5
+    fillMaxPar: 5,
+    coreWeights: [0.12, 0.18, 0.25, 0.45],
+    maxPar: 9,
+    largeGrids: [
+      [4, 4, 3],
+      [5, 4, 3]
+    ]
   },
   medium: {
     grids: [
@@ -102,11 +114,14 @@ const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
     ],
     walkSteps: 12,
     minPar: 8,
-    maxTry: 8,
+    maxTry: 16,
     bfsCap: 30000,
     minCoreMoves: 2,
     extraPocket: 3,
-    fillMaxPar: 19
+    fillMaxPar: 19,
+    coreWeights: [0.25, 0.25, 0.25, 0.25],
+    maxPar: 18,
+    largeGrids: [[5, 4, 3]]
   },
   hard: {
     grids: [
@@ -114,14 +129,43 @@ const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
       [5, 4, 3]
     ],
     walkSteps: 16,
-    minPar: 10,
-    maxTry: 12,
+    minPar: 18,
+    maxTry: 36,
     bfsCap: 30000,
     minCoreMoves: 2,
     extraPocket: 4,
-    fillMaxPar: 999
+    fillMaxPar: 999,
+    coreWeights: [0.58, 0.2, 0.15, 0.07],
+    maxPar: 999,
+    largeGrids: [[5, 4, 3]]
   }
 };
+
+/** 按出口轴给出可选核心尺寸；贴出口的那一轴厚度恒为 1。 */
+const CLASSIC_CORE_SHAPES: Record<"z" | "x", readonly Vec3[]> = {
+  z: [
+    [1, 1, 1],
+    [2, 1, 1],
+    [1, 2, 1],
+    [2, 2, 1]
+  ],
+  x: [
+    [1, 1, 1],
+    [1, 1, 2],
+    [1, 2, 1],
+    [1, 2, 2]
+  ]
+};
+
+function pickCoreShape(rng: () => number, axis: "z" | "x", weights: readonly number[]): Vec3 {
+  const shapes = CLASSIC_CORE_SHAPES[axis];
+  let r = rng() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < shapes.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return [...shapes[i]] as Vec3;
+  }
+  return [...shapes[shapes.length - 1]] as Vec3;
+}
 
 /**
  * 距离档位权重：下标 0 表示距离 1。
@@ -606,20 +650,21 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
 
   for (let attempt = 0; attempt < params.maxTry; attempt++) {
     const rng = mulberry32(hashSeed(`classic:v2:${difficulty}:${seed}#${attempt}`));
-    const grid = [...params.grids[Math.floor(rng() * params.grids.length)]] as Vec3;
+
+    // 1. 先定核心尺寸，再据此选盘面：2×2 核心需要 2 格宽走廊，小盘会空掉三分之一。
+    const exitAxis = rng() < 0.72 ? "z" : "x";
+    const coreSize = pickCoreShape(rng, exitAxis, params.coreWeights);
+    const footprint = coreSize[0] * coreSize[1] * coreSize[2];
+    const gridPool = footprint >= 4 ? params.largeGrids : params.grids;
+    const grid = [...gridPool[Math.floor(rng() * gridPool.length)]] as Vec3;
     const [GX, GY, GZ] = grid;
 
-    // 1. 出口面任意位置（带靠边偏置），核心尺寸与出口朝向不变。
-    const exitAxis = rng() < 0.72 ? "z" : "x";
-    let coreSize: Vec3;
     let exitPos: Vec3;
     let exitDir: Vec3;
     if (exitAxis === "z") {
-      coreSize = [1, 1, 1];
       exitPos = [pickFaceCoord(rng, GX - coreSize[0]), pickFaceCoord(rng, GY - coreSize[1]), GZ - 1];
       exitDir = [0, 0, 1];
     } else {
-      coreSize = [1, 1, 1];
       exitPos = [
         GX - coreSize[0],
         pickFaceCoord(rng, GY - coreSize[1]),
@@ -786,7 +831,7 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       const bandOk = Math.abs(dist - targetDist) <= 1;
       const needCoreMoves = dist >= 3 ? params.minCoreMoves : 1;
       const coreOk = coreMoves.length >= needCoreMoves;
-      const parOk = sol.moves.length >= params.minPar;
+      const parOk = sol.moves.length >= params.minPar && sol.moves.length <= params.maxPar;
 
       const level: Level = {
         id: `rand_classic_${difficulty}_${seed}`,
@@ -807,7 +852,7 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       const score =
         (bandOk ? 100 : 0) +
         (coreOk ? 40 : 0) +
-        (parOk ? 20 : 0) +
+        (parOk ? 20 : -300 - Math.abs(sol.moves.length - params.minPar) * 10) +
         sol.moves.length * 3 +
         coreTravel * 2 +
         dist * 2 -

@@ -3101,12 +3101,27 @@
       return null;
     }
 
+    // 贴出口那一轴厚度恒为 1；权重顺序：[1×1×1, 薄片2×1, 竖条1×2, 大块2×2]。
+    const CG_CORE_SHAPES = {
+      z: [[1, 1, 1], [2, 1, 1], [1, 2, 1], [2, 2, 1]],
+      x: [[1, 1, 1], [1, 1, 2], [1, 2, 1], [1, 2, 2]]
+    };
+    function cgPickCoreShape(rng, axis, weights) {
+      const shapes = CG_CORE_SHAPES[axis];
+      let r = rng() * weights.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < shapes.length; i++) {
+        r -= weights[i];
+        if (r <= 0) return [...shapes[i]];
+      }
+      return [...shapes[shapes.length - 1]];
+    }
+
     async function generateClassicRandomLevelAsync(difficulty, cleanSeed) {
       const diffLabelMap = { easy: t().diffEasy, medium: t().diffMedium, hard: t().diffHard };
       const params = {
-        easy:   { grids: [[4, 3, 3], [3, 3, 4]], walkSteps: 12, minPar: 5, maxTry: 5, bfsCap: 30000, minCoreMoves: 1, extraPocket: 3, fillMaxPar: 5 },
-        medium: { grids: [[4, 4, 3], [4, 3, 4]], walkSteps: 12, minPar: 8, maxTry: 8, bfsCap: 30000, minCoreMoves: 2, extraPocket: 3, fillMaxPar: 19 },
-        hard:   { grids: [[4, 4, 3], [5, 4, 3]], walkSteps: 16, minPar: 10, maxTry: 12, bfsCap: 30000, minCoreMoves: 2, extraPocket: 4, fillMaxPar: 999 }
+        easy:   { grids: [[4, 3, 3], [3, 3, 4]], largeGrids: [[4, 4, 3], [5, 4, 3]], walkSteps: 12, minPar: 5, maxPar: 9, maxTry: 10, bfsCap: 30000, minCoreMoves: 1, extraPocket: 3, fillMaxPar: 5, coreWeights: [0.12, 0.18, 0.25, 0.45] },
+        medium: { grids: [[4, 4, 3], [4, 3, 4]], largeGrids: [[5, 4, 3]], walkSteps: 12, minPar: 8, maxPar: 18, maxTry: 16, bfsCap: 30000, minCoreMoves: 2, extraPocket: 3, fillMaxPar: 19, coreWeights: [0.25, 0.25, 0.25, 0.25] },
+        hard:   { grids: [[4, 4, 3], [5, 4, 3]], largeGrids: [[5, 4, 3]], walkSteps: 16, minPar: 18, maxPar: 999, maxTry: 36, bfsCap: 30000, minCoreMoves: 2, extraPocket: 4, fillMaxPar: 999, coreWeights: [0.58, 0.2, 0.15, 0.07] }
       }[difficulty];
       const distWeights = {
         easy: [0.1, 0.22, 0.3, 0.22, 0.1, 0.06],
@@ -3121,18 +3136,20 @@
         if (attempt > 0 && attempt % 3 === 0) await yieldToBrowser();
 
         const rng = mulberry32(hashSeed(`classic:v2:${difficulty}:${cleanSeed}#${attempt}`));
-        const grid = [...params.grids[Math.floor(rng() * params.grids.length)]];
+
+        // 1. 先定核心尺寸，再据此选盘面：2×2 核心要 2 格宽走廊，小盘会空掉三分之一。
+        const exitAxis = rng() < 0.72 ? "z" : "x";
+        const coreSize = cgPickCoreShape(rng, exitAxis, params.coreWeights);
+        const footprint = coreSize[0] * coreSize[1] * coreSize[2];
+        const gridPool = footprint >= 4 ? params.largeGrids : params.grids;
+        const grid = [...gridPool[Math.floor(rng() * gridPool.length)]];
         const [GX, GY, GZ] = grid;
 
-        // 1. 出口面任意位置（带靠边偏置）。
-        const exitAxis = rng() < 0.72 ? "z" : "x";
-        let coreSize, exitPos, exitDir;
+        let exitPos, exitDir;
         if (exitAxis === "z") {
-          coreSize = [1, 1, 1];
           exitPos = [cgPickFaceCoord(rng, GX - coreSize[0]), cgPickFaceCoord(rng, GY - coreSize[1]), GZ - 1];
           exitDir = [0, 0, 1];
         } else {
-          coreSize = [1, 1, 1];
           exitPos = [GX - coreSize[0], cgPickFaceCoord(rng, GY - coreSize[1]), cgPickFaceCoord(rng, GZ - coreSize[2])];
           exitDir = [1, 0, 0];
         }
@@ -3253,7 +3270,7 @@
           const bandOk = Math.abs(dist - targetDist) <= 1;
           const needCoreMoves = dist >= 3 ? params.minCoreMoves : 1;
           const coreOk = coreMoves.length >= needCoreMoves;
-          const parOk = sol.moves.length >= params.minPar;
+          const parOk = sol.moves.length >= params.minPar && sol.moves.length <= params.maxPar;
 
           const lvlObj = {
             id: `rand_classic_${difficulty}_${cleanSeed}`,
