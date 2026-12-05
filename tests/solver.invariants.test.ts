@@ -26,11 +26,18 @@ function oracleShortestPar(
   const dirs = isGravity ? DIRS_4 : DIRS_6;
   const maxSlideSteps = isGravity ? 1 : Math.max(grid[0], grid[1], grid[2]) - 1;
 
-  const keyOf = (blks: readonly BlockDef[]): string =>
-    blks
+  // 核心必须单独编码：核心不能和其它块交换。随机关的核心现在是 1×1×1，
+  // 和补块同尺寸，若一起排序会把"核心在不同位置"的状态错误合并，漏掉最短解。
+  const keyOf = (blks: readonly BlockDef[]): string => {
+    const core = blks.find((b) => b.isCore);
+    const coreKey = core ? `${core.size.join(",")}|${core.pos.join(",")}` : "-";
+    const others = blks
+      .filter((b) => !b.isCore)
       .map((b) => `${b.size.join(",")}|${b.pos.join(",")}`)
       .sort()
       .join(";");
+    return `${coreKey};${others}`;
+  };
 
   const isGoal = (blks: readonly BlockDef[]): boolean => {
     const core = blks.find((b) => b.isCore);

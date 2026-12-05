@@ -320,6 +320,59 @@ const CLASSIC_DIRS: readonly Vec3[] = [
  * 把障碍滑块推进出口区域：只做“堵门”这一种浅层加难，
  * 解深度只增加推入次数，精确 BFS 仍能轻松校准。
  */
+interface ShapePlacement {
+  pos: Vec3;
+  size: Vec3;
+  vol: number;
+}
+
+function shapeColor(size: Vec3, vol: number): number {
+  return vol === 1 ? PALETTE.clay : vol === 4 ? PALETTE.ochre : size[1] === 2 ? PALETTE.sage : PALETTE.slate;
+}
+
+function pickShapePlacement(
+  occ: ArrayLike<number>,
+  grid: Vec3,
+  cell: Vec3,
+  shapes: readonly Vec3[],
+  rng: () => number,
+  allowed?: Uint8Array,
+  preferLarge = false
+): ShapePlacement | null {
+  const [GX, GY, GZ] = grid;
+  const idx = (x: number, y: number, z: number): number => x + GX * (y + GY * z);
+  const shuffle = <T>(a: T[]): void => {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+  };
+  const pool = [...shapes];
+  shuffle(pool);
+  // 稳定排序：同体积之间保持洗牌顺序，跨引擎仍确定；大块优先可压低 1×1 比例。
+  if (preferLarge) pool.sort((a, b) => b[0] * b[1] * b[2] - a[0] * a[1] * a[2]);
+  for (const shp of pool) {
+    const offsets: Vec3[] = [];
+    for (let dx = 0; dx < shp[0]; dx++)
+      for (let dy = 0; dy < shp[1]; dy++) for (let dz = 0; dz < shp[2]; dz++) offsets.push([dx, dy, dz]);
+    shuffle(offsets);
+    for (const [ox, oy, oz] of offsets) {
+      const pos: Vec3 = [cell[0] - ox, cell[1] - oy, cell[2] - oz];
+      if (pos[0] < 0 || pos[1] < 0 || pos[2] < 0) continue;
+      if (pos[0] + shp[0] > GX || pos[1] + shp[1] > GY || pos[2] + shp[2] > GZ) continue;
+      let ok = true;
+      for (let dx = 0; dx < shp[0] && ok; dx++)
+        for (let dy = 0; dy < shp[1] && ok; dy++)
+          for (let dz = 0; dz < shp[2] && ok; dz++) {
+            const i = idx(pos[0] + dx, pos[1] + dy, pos[2] + dz);
+            if (occ[i] !== 0 || (allowed && allowed[i] !== 1)) ok = false;
+          }
+      if (ok) return { pos, size: [...shp] as Vec3, vol: shp[0] * shp[1] * shp[2] };
+    }
+  }
+  return null;
+}
+
 function pushBlockersIntoExit(
   blocks: BlockDef[],
   grid: Vec3,
@@ -469,10 +522,26 @@ function densifyClassic(level: Level, difficulty: Difficulty, params: ClassicPar
     blocks.push({ id: `f${seq++}`, isCore: false, size: [1, 1, 1], pos: cell, color: PALETTE.clay });
   };
 
-  // 1. 安全格：解路径从未经过，原解依然有效，无需验证。
+  const safeAllowed = new Uint8Array(occ.length);
+  for (let i = 0; i < occ.length; i++) safeAllowed[i] = touched[i] === 0 ? 1 : 0;
+  const fillerShapes: Vec3[] = [
+    [2, 1, 2],
+    [2, 2, 1],
+    [1, 2, 2],
+    [1, 2, 1],
+    [2, 1, 1],
+    [1, 1, 2],
+    [1, 1, 1]
+  ];
   for (const cell of safeCells) {
     if (blocks.length >= MAX_SOLVER_BLOCKS) break;
-    addFiller(cell);
+    const placement = pickShapePlacement(occ, grid, cell, fillerShapes, rng, safeAllowed, true);
+    if (!placement) continue;
+    const { pos, size, vol } = placement;
+    for (let dx = 0; dx < size[0]; dx++)
+      for (let dy = 0; dy < size[1]; dy++)
+        for (let dz = 0; dz < size[2]; dz++) occ[pos[0] + dx + GX * (pos[1] + dy + GY * (pos[2] + dz))] = 1;
+    blocks.push({ id: `f${seq++}`, isCore: false, size, pos, color: shapeColor(size, vol) });
   }
 
   // 2. 走廊格：逐块试填 + 重新求解，解不出或 par 超标就回滚。
@@ -516,10 +585,9 @@ function densifyClassic(level: Level, difficulty: Difficulty, params: ClassicPar
     return { ...level, blocks, precomputedPar: par };
   }
 
-  // 只填了安全格时原解依然是最优解，par 和精确性都不用重新校准。
-  if (kept === 0) return { ...level, blocks };
-
   // 3. easy 必须保持精确 par：补完再跑一次 BFS，拿不到就整关回退。
+  //    注意不能因为 kept===0 就跳过——安全格是按 A* 解路径算的，
+  //    而精确 par 走的是 BFS，两条路径不同时补块仍可能堵掉最短解。
   const exact = solve(grid, cloneBlocks(blocks), level.exit, {
     maxStates: params.bfsCap,
     levelId: "tmp",
@@ -547,11 +615,11 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
     let exitPos: Vec3;
     let exitDir: Vec3;
     if (exitAxis === "z") {
-      coreSize = [2, 2, 1];
+      coreSize = [1, 1, 1];
       exitPos = [pickFaceCoord(rng, GX - coreSize[0]), pickFaceCoord(rng, GY - coreSize[1]), GZ - 1];
       exitDir = [0, 0, 1];
     } else {
-      coreSize = [1, 2, 2];
+      coreSize = [1, 1, 1];
       exitPos = [
         GX - coreSize[0],
         pickFaceCoord(rng, GY - coreSize[1]),
@@ -663,7 +731,6 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       { id: "core", isCore: true, size: [...coreSize], pos: [...startPos], color: PALETTE.core }
     ];
     let seq = 1;
-    let plateUsed = false;
     const smallShapes: Vec3[] = [
       [1, 2, 1],
       [2, 1, 1],
@@ -679,55 +746,14 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
     for (const [cx, cy, cz] of remainCells) {
       if (blocksList.length >= MAX_GENERATED_BLOCKS) break;
       if (occ[idxOf(cx, cy, cz)] !== 0) continue;
-      let chosenShp: Vec3 = [1, 1, 1];
-      const shapePool =
-        !plateUsed && difficulty !== "easy" && rng() < 0.35 ? [...plateShapes, ...smallShapes] : smallShapes;
-      // Fisher-Yates：sort 的比较器必须是确定函数，用 rng 作比较器会随引擎排序实现变化。
-      const shuffled = [...shapePool];
-      for (let si = shuffled.length - 1; si > 0; si--) {
-        const sj = Math.floor(rng() * (si + 1));
-        [shuffled[si], shuffled[sj]] = [shuffled[sj], shuffled[si]];
-      }
-
-      for (const shp of shuffled) {
-        if (cx + shp[0] > GX || cy + shp[1] > GY || cz + shp[2] > GZ) continue;
-        let ok = true;
-        for (let dx = 0; dx < shp[0] && ok; dx++) {
-          for (let dy = 0; dy < shp[1] && ok; dy++) {
-            for (let dz = 0; dz < shp[2] && ok; dz++) {
-              if (occ[idxOf(cx + dx, cy + dy, cz + dz)] !== 0) ok = false;
-            }
-          }
-        }
-        if (ok) {
-          chosenShp = shp;
-          break;
-        }
-      }
-
-      const vol = chosenShp[0] * chosenShp[1] * chosenShp[2];
-      if (vol === 4) plateUsed = true;
-      for (let dx = 0; dx < chosenShp[0]; dx++) {
-        for (let dy = 0; dy < chosenShp[1]; dy++) {
-          for (let dz = 0; dz < chosenShp[2]; dz++) {
-            occ[idxOf(cx + dx, cy + dy, cz + dz)] = 1;
-          }
-        }
-      }
-      blocksList.push({
-        id: `r${seq++}`,
-        isCore: false,
-        size: [...chosenShp],
-        pos: [cx, cy, cz],
-        color:
-          vol === 1
-            ? PALETTE.clay
-            : vol === 4
-              ? PALETTE.ochre
-              : chosenShp[1] === 2
-                ? PALETTE.sage
-                : PALETTE.slate
-      });
+      const shapePool = [...plateShapes, ...smallShapes];
+      const placement = pickShapePlacement(occ, grid, [cx, cy, cz], shapePool, rng, undefined, true);
+      if (!placement) continue;
+      const { pos, size, vol } = placement;
+      for (let dx = 0; dx < size[0]; dx++)
+        for (let dy = 0; dy < size[1]; dy++)
+          for (let dz = 0; dz < size[2]; dz++) occ[idxOf(pos[0] + dx, pos[1] + dy, pos[2] + dz)] = 1;
+      blocksList.push({ id: `r${seq++}`, isCore: false, size, pos, color: shapeColor(size, vol) });
     }
 
     // 6. 先解一次初始盘面：走廊本身是通的，只要出口的块能清掉就可解，可快速拿到精确 par。

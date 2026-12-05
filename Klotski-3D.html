@@ -3013,9 +3013,19 @@
         blocks.push({ id: `f${seq++}`, isCore: false, size: [1, 1, 1], pos: cell, color: PALETTE.clay });
       };
 
+      const safeAllowed = new Uint8Array(occ.length);
+      for (let i = 0; i < occ.length; i++) safeAllowed[i] = touched[i] === 0 ? 1 : 0;
+      const fillerShapes = [[2, 1, 2], [2, 2, 1], [1, 2, 2], [1, 2, 1], [2, 1, 1], [1, 1, 2], [1, 1, 1]];
       for (const cell of safeCells) {
         if (blocks.length >= MAX_ASTAR_BLOCKS) break;
-        addFiller(cell);
+        const placement = cgPickShapePlacement(occ, grid, cell, fillerShapes, rng, safeAllowed, true);
+        if (!placement) continue;
+        const { pos, size, vol } = placement;
+        for (let dx = 0; dx < size[0]; dx++)
+          for (let dy = 0; dy < size[1]; dy++)
+            for (let dz = 0; dz < size[2]; dz++)
+              occ[pos[0] + dx + GX * (pos[1] + dy + GY * (pos[2] + dz))] = 1;
+        blocks.push({ id: `f${seq++}`, isCore: false, size, pos, color: cgShapeColor(size, vol) });
       }
 
       let par = level.precomputedPar;
@@ -3044,12 +3054,51 @@
         return { ...level, blocks, precomputedPar: par };
       }
 
-      // 只填了安全格时原解依然最优，par 与精确性都不必重算。
-      if (kept === 0) return { ...level, blocks };
-
+      // 不能因 kept===0 跳过：安全格按 A* 路径算，精确 par 走 BFS，两条路径可能不同。
       const exact = solveBitPackedBFS(grid, cgCloneBlocks(blocks), level.exit, params.bfsCap, "tmp", false, 1500, false, true);
       if (!exact) return level;
       return { ...level, blocks, precomputedPar: exact.moves.length, parIsExact: true };
+    }
+
+    function cgShapeColor(size, vol) {
+      return vol === 1 ? PALETTE.clay : vol === 4 ? PALETTE.ochre : size[1] === 2 ? PALETTE.sage : PALETTE.slate;
+    }
+
+    // 找一个“包含 cell”的方块摆放：cell 可以落在方块任意一格，而不只是最小角。
+    // 旧版只从当前格向右上试形状，遍历到空地右端就只能塞 1×1。
+    function cgPickShapePlacement(occ, grid, cell, shapes, rng, allowed, preferLarge) {
+      const [GX, GY, GZ] = grid;
+      const idx = (x, y, z) => x + GX * (y + GY * z);
+      const shuffle = (a) => {
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(rng() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+      };
+      const pool = [...shapes];
+      shuffle(pool);
+      if (preferLarge) pool.sort((a, b) => b[0] * b[1] * b[2] - a[0] * a[1] * a[2]);
+      for (const shp of pool) {
+        const offsets = [];
+        for (let dx = 0; dx < shp[0]; dx++)
+          for (let dy = 0; dy < shp[1]; dy++)
+            for (let dz = 0; dz < shp[2]; dz++) offsets.push([dx, dy, dz]);
+        shuffle(offsets);
+        for (const [ox, oy, oz] of offsets) {
+          const pos = [cell[0] - ox, cell[1] - oy, cell[2] - oz];
+          if (pos[0] < 0 || pos[1] < 0 || pos[2] < 0) continue;
+          if (pos[0] + shp[0] > GX || pos[1] + shp[1] > GY || pos[2] + shp[2] > GZ) continue;
+          let ok = true;
+          for (let dx = 0; dx < shp[0] && ok; dx++)
+            for (let dy = 0; dy < shp[1] && ok; dy++)
+              for (let dz = 0; dz < shp[2] && ok; dz++) {
+                const i = idx(pos[0] + dx, pos[1] + dy, pos[2] + dz);
+                if (occ[i] !== 0 || (allowed && allowed[i] !== 1)) ok = false;
+              }
+          if (ok) return { pos, size: [...shp], vol: shp[0] * shp[1] * shp[2] };
+        }
+      }
+      return null;
     }
 
     async function generateClassicRandomLevelAsync(difficulty, cleanSeed) {
@@ -3079,11 +3128,11 @@
         const exitAxis = rng() < 0.72 ? "z" : "x";
         let coreSize, exitPos, exitDir;
         if (exitAxis === "z") {
-          coreSize = [2, 2, 1];
+          coreSize = [1, 1, 1];
           exitPos = [cgPickFaceCoord(rng, GX - coreSize[0]), cgPickFaceCoord(rng, GY - coreSize[1]), GZ - 1];
           exitDir = [0, 0, 1];
         } else {
-          coreSize = [1, 2, 2];
+          coreSize = [1, 1, 1];
           exitPos = [GX - coreSize[0], cgPickFaceCoord(rng, GY - coreSize[1]), cgPickFaceCoord(rng, GZ - coreSize[2])];
           exitDir = [1, 0, 0];
         }
@@ -3173,50 +3222,20 @@
           { id: "core", isCore: true, size: [...coreSize], pos: [...startPos], color: PALETTE.core }
         ];
         let seq = 1;
-        let plateUsed = false;
         const smallShapes = [[1, 2, 1], [2, 1, 1], [1, 1, 2], [1, 1, 1]];
         const plateShapes = [[2, 1, 2], [2, 2, 1], [1, 2, 2]];
 
         for (const [cx, cy, cz] of remainCells) {
           if (blocksList.length >= MAX_GENERATED_BLOCKS) break;
           if (occ[idxOf(cx, cy, cz)] !== 0) continue;
-          let chosenShp = [1, 1, 1];
-          const shapePool = (!plateUsed && difficulty !== "easy" && rng() < 0.35)
-            ? [...plateShapes, ...smallShapes]
-            : smallShapes;
-          const shuffled = [...shapePool];
-          for (let si = shuffled.length - 1; si > 0; si--) {
-            const sj = Math.floor(rng() * (si + 1));
-            [shuffled[si], shuffled[sj]] = [shuffled[sj], shuffled[si]];
-          }
-          for (const shp of shuffled) {
-            if (cx + shp[0] > GX || cy + shp[1] > GY || cz + shp[2] > GZ) continue;
-            let ok = true;
-            for (let dx = 0; dx < shp[0] && ok; dx++) {
-              for (let dy = 0; dy < shp[1] && ok; dy++) {
-                for (let dz = 0; dz < shp[2] && ok; dz++) {
-                  if (occ[idxOf(cx + dx, cy + dy, cz + dz)] !== 0) ok = false;
-                }
-              }
-            }
-            if (ok) { chosenShp = shp; break; }
-          }
-          const vol = chosenShp[0] * chosenShp[1] * chosenShp[2];
-          if (vol === 4) plateUsed = true;
-          for (let dx = 0; dx < chosenShp[0]; dx++) {
-            for (let dy = 0; dy < chosenShp[1]; dy++) {
-              for (let dz = 0; dz < chosenShp[2]; dz++) {
-                occ[idxOf(cx + dx, cy + dy, cz + dz)] = 1;
-              }
-            }
-          }
-          blocksList.push({
-            id: `r${seq++}`,
-            isCore: false,
-            size: [...chosenShp],
-            pos: [cx, cy, cz],
-            color: vol === 1 ? PALETTE.clay : (vol === 4 ? PALETTE.ochre : (chosenShp[1] === 2 ? PALETTE.sage : PALETTE.slate))
-          });
+          const placement = cgPickShapePlacement(occ, grid, [cx, cy, cz], [...plateShapes, ...smallShapes], rng, undefined, true);
+          if (!placement) continue;
+          const { pos, size, vol } = placement;
+          for (let dx = 0; dx < size[0]; dx++)
+            for (let dy = 0; dy < size[1]; dy++)
+              for (let dz = 0; dz < size[2]; dz++)
+                occ[idxOf(pos[0] + dx, pos[1] + dy, pos[2] + dz)] = 1;
+          blocksList.push({ id: `r${seq++}`, isCore: false, size, pos, color: cgShapeColor(size, vol) });
         }
 
         // 6. 先解“走廊全空”的初始盘面，通常很浅，可拿到精确 par。
