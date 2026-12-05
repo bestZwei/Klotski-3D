@@ -1115,6 +1115,10 @@
         <div class="settings-row">
           <button type="button" id="btn-xray" class="ui-btn dock-btn" aria-label="透视模式 / X-Ray View">透视模式</button>
         </div>
+        <div class="settings-row">
+          <span class="settings-label">锁定视角</span>
+          <button type="button" id="btn-lockview" class="ui-btn toggle-btn" aria-label="锁定视角 / Lock View">未锁定</button>
+        </div>
       </section>
 
       <section class="settings-section" id="sec-prefs">
@@ -1233,6 +1237,7 @@
         ariaExplodeSlider: "调整建筑爆炸拆解比例",
         ariaExplodeReset: "复位建筑拆解视图",
         ariaXray: "切换X光透视模式",
+        ariaLockView: "锁定视角，防止误触旋转或缩放",
         ariaSettings: "打开设置面板",
         settings: "设置",
         closeSettings: "关闭设置",
@@ -1284,6 +1289,8 @@
         lblLayer: "分层",
         layerAll: "全部",
         xray: "透视模式",
+        lockViewOn: "已锁定",
+        lockViewOff: "未锁定",
         winTitle: "通关成功！",
         winDesc: "目标方块已移出出口。",
         winSeedLabel: "本局种子",
@@ -1368,6 +1375,7 @@
         ariaExplodeSlider: "Adjust Exploded View",
         ariaExplodeReset: "Reset Exploded View",
         ariaXray: "Toggle X-Ray Mode",
+        ariaLockView: "Lock camera rotation and zoom",
         ariaSettings: "Open settings",
         settings: "Settings",
         closeSettings: "Close settings",
@@ -1419,6 +1427,8 @@
         lblLayer: "Layer",
         layerAll: "All",
         xray: "X-Ray",
+        lockViewOn: "Locked",
+        lockViewOff: "Unlocked",
         winTitle: "Puzzle Solved!",
         winDesc: "The target block is out of the exit.",
         winSeedLabel: "Level Seed",
@@ -3169,6 +3179,7 @@
       let visualExplodeFactor = 0;
       let activeLayer = -1;
       let xrayMode = safeGet(`${STORAGE_KEY_PREFIX}xray`, "false") === "true";
+      let viewLocked = safeGet(`${STORAGE_KEY_PREFIX}lockview`, "false") === "true";
       let targetCameraPos = null;
       let targetControlsTarget = null;
       let boardExplodeRefs = null;
@@ -3708,6 +3719,8 @@
         const btnXray = document.getElementById("btn-xray");
         btnXray.textContent = dict.xray;
         btnXray.setAttribute("aria-label", dict.ariaXray);
+        document.getElementById("btn-lockview").setAttribute("aria-label", dict.ariaLockView);
+        applyViewLock();
 
         document.getElementById("win-title").textContent = dict.winTitle;
         document.getElementById("win-desc").textContent = dict.winDesc;
@@ -4605,7 +4618,7 @@
       let settingsReturnFocus = null;
 
       function updateSettingsBadge() {
-        const active = xrayMode || activeLayer !== -1 || targetExplodeFactor > 0.001 || !!activeLevel.isRandom;
+        const active = xrayMode || viewLocked || activeLayer !== -1 || targetExplodeFactor > 0.001 || !!activeLevel.isRandom;
         settingsBadge.hidden = !active;
       }
 
@@ -4824,6 +4837,23 @@
         updateSettingsBadge();
       });
 
+      function applyViewLock() {
+        controls.enableRotate = !viewLocked;
+        controls.enableZoom = !viewLocked;
+        const btn = document.getElementById("btn-lockview");
+        btn.classList.toggle("active", viewLocked);
+        btn.textContent = viewLocked ? t().lockViewOn : t().lockViewOff;
+        btn.setAttribute("aria-pressed", String(viewLocked));
+      }
+
+      document.getElementById("btn-lockview").addEventListener("click", () => {
+        viewLocked = !viewLocked;
+        safeSet(`${STORAGE_KEY_PREFIX}lockview`, viewLocked);
+        applyViewLock();
+        showToast(viewLocked ? t().lockViewOn : t().lockViewOff, 1600);
+        updateSettingsBadge();
+      });
+
       document.getElementById("btn-replay").addEventListener("click", () => {
         loadLevelData(activeLevel, currentLevelIdx);
       });
@@ -4961,6 +4991,7 @@
         syncSoundIconUI();
         document.getElementById("btn-xray").classList.toggle("active", xrayMode);
         applyLanguageUI();
+        applyViewLock();
         loadBuiltInLevel(0);
         animate();
       };

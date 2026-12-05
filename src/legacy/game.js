@@ -168,6 +168,7 @@ const THREE = { ...ThreeModule, OrbitControls };
       let visualExplodeFactor = 0;
       let activeLayer = -1;
       let xrayMode = safeGet(`${STORAGE_KEY_PREFIX}xray`, "false") === "true";
+      let viewLocked = safeGet(`${STORAGE_KEY_PREFIX}lockview`, "false") === "true";
       let targetCameraPos = null;
       let targetControlsTarget = null;
       let boardExplodeRefs = null;
@@ -740,6 +741,10 @@ const THREE = { ...ThreeModule, OrbitControls };
         const btnXray = document.getElementById("btn-xray");
         btnXray.textContent = xrayMode ? dict.xrayOn : dict.xrayOff;
         btnXray.setAttribute("aria-label", dict.ariaXray);
+
+        document.getElementById("lbl-lockview").textContent = dict.lblLockView;
+        document.getElementById("btn-lockview").setAttribute("aria-label", dict.ariaLockView);
+        applyViewLock();
 
         document.getElementById("win-title").textContent = dict.winTitle;
         document.getElementById("win-desc").textContent = dict.winDesc;
@@ -1642,7 +1647,7 @@ const THREE = { ...ThreeModule, OrbitControls };
       let settingsReturnFocus = null;
 
       function updateSettingsBadge() {
-        const active = xrayMode || activeLayer !== -1 || targetExplodeFactor > 0.001 || !!activeLevel.isRandom;
+        const active = xrayMode || viewLocked || activeLayer !== -1 || targetExplodeFactor > 0.001 || !!activeLevel.isRandom;
         settingsBadge.hidden = !active;
       }
 
@@ -1967,6 +1972,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         needsRender = true;
       }
       applyTheme(theme);
+      applyViewLock();
 
       document.getElementById("btn-theme").addEventListener("click", () => {
         applyTheme(theme === "dark" ? "light" : "dark");
@@ -1999,6 +2005,23 @@ const THREE = { ...ThreeModule, OrbitControls };
         e.currentTarget.classList.toggle("active", xrayMode);
         e.currentTarget.textContent = xrayMode ? t().xrayOn : t().xrayOff;
         refreshVisualGuides();
+        updateSettingsBadge();
+      });
+
+      function applyViewLock() {
+        controls.enableRotate = !viewLocked;
+        controls.enableZoom = !viewLocked;
+        const btn = document.getElementById("btn-lockview");
+        btn.classList.toggle("active", viewLocked);
+        btn.textContent = viewLocked ? t().lockViewOn : t().lockViewOff;
+        btn.setAttribute("aria-pressed", String(viewLocked));
+      }
+
+      document.getElementById("btn-lockview").addEventListener("click", () => {
+        viewLocked = !viewLocked;
+        safeSet(`${STORAGE_KEY_PREFIX}lockview`, viewLocked);
+        applyViewLock();
+        showToast(viewLocked ? t().lockViewOn : t().lockViewOff, 1600);
         updateSettingsBadge();
       });
 
