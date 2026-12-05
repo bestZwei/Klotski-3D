@@ -12,7 +12,9 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # 不取消进行中的部署：deploy-pages 一旦提交到服务端，取消 workflow 并不会撤销服务端任务，
+  # 新部署撞上未结束的旧任务会报 "Deployment failed, try again later."。改为排队顺序执行。
+  cancel-in-progress: false
 
 jobs:
   deploy:
