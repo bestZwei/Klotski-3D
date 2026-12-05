@@ -1,6 +1,30 @@
 // Low Poly 建筑风几何工具：倒角立方体、噪点纹理、体量角线框、安全清组。
 // 由 src/legacy/game.js 拆分而来，仅依赖 three。
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+
+// 真正圆润的圆角方块：四角按球面倒角，比斜切倒角（chamfer）柔和得多
+export function createRoundedBlockGeometry(w, h, d, radius = 0.16, segments = 5) {
+  const r = Math.max(0.01, Math.min(radius, w * 0.48, h * 0.48, d * 0.48));
+  return new RoundedBoxGeometry(w, h, d, segments, r);
+}
+
+// 圆管：axis = "x" | "y" | "z" 指定管身朝向。
+// UV 直接缩放 CylinderGeometry 自带的环向/轴向 UV：环向取整数周期，
+// 保证接缝处条纹相位一致、无缝；两端开放由调用方用球体封口。
+export function createCylinderBarGeometry(length, radius, axis = "y", period = 0.16, radialSegments = 24) {
+  const geo = new THREE.CylinderGeometry(radius, radius, length, radialSegments, 1, true);
+  const uv = geo.attributes.uv;
+  const ringPeriods = Math.max(1, Math.round((2 * Math.PI * radius) / period));
+  const axialPeriods = Math.max(1, Math.round(length / period));
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) * ringPeriods, uv.getY(i) * axialPeriods);
+  }
+  uv.needsUpdate = true;
+  if (axis === "x") geo.rotateZ(Math.PI / 2);
+  else if (axis === "z") geo.rotateX(Math.PI / 2);
+  return geo;
+}
 
 export function createSolidChamferedBoxGeometry(w, h, d, bevel = 0.055) {
   const hx = Math.max(0.05, w * 0.5);

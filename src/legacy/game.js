@@ -10,6 +10,8 @@ import { closeStyledSelect, refreshStyledSelect, isSelectOpen } from "../ui/sele
 import { createScene } from "../ui/scene";
 import {
   createSolidChamferedBoxGeometry,
+  createRoundedBlockGeometry,
+  createCylinderBarGeometry,
   createVolumeCornerBrackets,
   clearGroupSafely
 } from "../ui/geometry";
@@ -554,71 +556,83 @@ const THREE = { ...ThreeModule, OrbitControls };
         archGroup.position.copy(gateCenter);
         archGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dirVec);
 
-        const frameT = 0.06;
-        const frameD = 0.072;
-        const frameZ = frameD / 2 + 0.02;
+        const barR = 0.042;      // 门框圆管半径
+        const frameZ = barR;
 
-        // 出口门框改为「黑白终点线」：用黑白交替的短段拼出棋盘格条纹，
-        // 不用纹理（避免 clearGroupSafely 不释放纹理导致重建关卡时泄漏）
-        const checkLight = new THREE.MeshStandardMaterial({
-          color: 0xfbf8f2,
-          roughness: 0.5,
+        // 出口门框 = 斑马纹圆管（黑白相间的 45° 斜纹）+ 深灰球关节，整体圆润。
+        // 斜纹用单例 canvas 纹理；圆管 UV 按整数周期缩放，接缝无缝。
+        const pipeMat = new THREE.MeshStandardMaterial({
+          map: getFinishLineTexture(),
+          roughness: 0.55,
           metalness: 0
         });
-        const checkDark = new THREE.MeshStandardMaterial({
-          color: 0x2e2a26,
-          roughness: 0.58,
-          metalness: 0
-        });
-        const CHECK_CELL = 0.105;
-        function buildCheckeredBar(length, axis, thickness = frameT, depth = frameD) {
-          // axis = "y" 竖向门柱，沿高度分段；axis = "x" 横梁/底槛，沿宽度分段
-          const count = Math.max(5, Math.round(length / CHECK_CELL));
-          const seg = length / count;
-          const bar = new THREE.Group();
-          for (let i = 0; i < count; i++) {
-            const geo = axis === "y"
-              ? new THREE.BoxGeometry(thickness, seg + 0.002, depth)
-              : new THREE.BoxGeometry(seg + 0.002, thickness, depth);
-            const piece = new THREE.Mesh(geo, i % 2 === 0 ? checkLight : checkDark);
-            const offset = -length / 2 + seg * (i + 0.5);
-            if (axis === "y") piece.position.y = offset;
-            else piece.position.x = offset;
-            bar.add(piece);
-          }
-          return bar;
+        const jointMat = new THREE.MeshStandardMaterial({ color: 0x3a3530, roughness: 0.55, metalness: 0 });
+
+        function makePipe(length, axis, radius = barR) {
+          return new THREE.Mesh(createCylinderBarGeometry(length, radius, axis), pipeMat);
+        }
+        function makeJoint(radius = barR) {
+          const geo = new THREE.SphereGeometry(radius, 16, 12);
+          return new THREE.Mesh(geo, jointMat);
         }
 
-        const leftBar = buildCheckeredBar(openH + frameT, "y");
-        leftBar.position.set(-openW / 2 - frameT / 2, frameT / 2, frameZ);
-        const rightBar = buildCheckeredBar(openH + frameT, "y");
-        rightBar.position.set(openW / 2 + frameT / 2, frameT / 2, frameZ);
-        const topBar = buildCheckeredBar(openW + frameT * 2, "x");
-        topBar.position.set(0, openH / 2 + frameT / 2, frameZ);
-        const sillBar = buildCheckeredBar(openW + frameT * 2, "x", 0.042, frameD + 0.02);
-        sillBar.position.set(0, -openH / 2 + 0.021, frameZ);
+        const postH = openH + barR * 2;
+        const leftBar = makePipe(postH, "y");
+        leftBar.position.set(-openW / 2 - barR, postH / 2 - barR, frameZ);
+        const rightBar = makePipe(postH, "y");
+        rightBar.position.set(openW / 2 + barR, postH / 2 - barR, frameZ);
+        const topBar = makePipe(openW + barR * 2, "x");
+        topBar.position.set(0, openH + barR, frameZ);
+        const sillBar = makePipe(openW + barR * 2, "x", barR * 0.72);
+        sillBar.position.set(0, 0, frameZ);
 
-        const arrowGeom = new THREE.ConeGeometry(0.14, 0.26, 3);
-        arrowGeom.rotateX(Math.PI / 2);
-        // 出口方向箭头：关闭深度测试并置于最高渲染序，作为悬浮标记浮在所有方块之上，避免与几何穿插
-        const arrowMesh = new THREE.Mesh(
-          arrowGeom,
-          new THREE.MeshBasicMaterial({
-            color: 0xd99b26,
-            transparent: true,
-            opacity: 0.9,
-            depthWrite: false,
-            depthTest: false
-          })
-        );
-        arrowMesh.renderOrder = 999;
-        // 置于门框开口正中，指向出口方向；深度测试关闭使其始终浮于方块之上
-        arrowMesh.position.set(0, 0, frameZ + 0.3);
+        // 四角球体把圆管接缝盖住，形成一体化的圆润门框
+        const corners = [
+          [-openW / 2 - barR, openH + barR],
+          [openW / 2 + barR, openH + barR],
+          [-openW / 2 - barR, 0],
+          [openW / 2 + barR, 0]
+        ].map(([cx, cy]) => {
+          const joint = makeJoint();
+          joint.position.set(cx, cy, frameZ);
+          return joint;
+        });
 
-        archGroup.add(leftBar, rightBar, topBar, sillBar, arrowMesh);
+        archGroup.add(leftBar, rightBar, topBar, sillBar, ...corners);
         boardGroup.add(archGroup);
         refs.archGroup = archGroup;
         boardExplodeRefs = refs;
+      }
+
+      // ---- 出口终点线（45° 黑白斜纹）----
+      // 纹理只创建一次并复用：clearGroupSafely 只释放几何/材质、不释放纹理，
+      // 单例可避免重建关卡时纹理泄漏。
+      let finishLineTexture = null;
+      function getFinishLineTexture() {
+        if (finishLineTexture) return finishLineTexture;
+        const size = 128;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fbf8f2";
+        ctx.fillRect(0, 0, size, size);
+        ctx.strokeStyle = "#2e2a26";
+        ctx.lineWidth = size / 4;
+        // 一张贴图 = 一个黑白周期，线宽占一半，保证斜纹粗细均匀且无缝平铺
+        for (let i = -size; i <= size * 2; i += size / 2) {
+          ctx.beginPath();
+          ctx.moveTo(i, 0);
+          ctx.lineTo(i + size, size);
+          ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        finishLineTexture = tex;
+        return tex;
       }
 
       function populateLevelDropdown() {
@@ -829,11 +843,12 @@ const THREE = { ...ThreeModule, OrbitControls };
 
         blocks = lvl.blocks.map(def => {
           const gap = 0.06;
-          const geom = createSolidChamferedBoxGeometry(
+          const geom = createRoundedBlockGeometry(
             def.size[0] - gap,
             def.size[1] - gap,
             def.size[2] - gap,
-            0.09
+            0.17,
+            5
           );
           const mat = new THREE.MeshStandardMaterial({
             color: def.color,
