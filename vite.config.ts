@@ -1,9 +1,11 @@
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  // Worker 产物使用 IIFE，classic worker 兼容性最好（无 module worker 加载差异）
+  // Worker 必须走 ESM：dev 下 Vite 直接提供带 import 的模块文件，
+  // classic worker（iife）会把这些 import 当普通脚本解析，报
+  // "Cannot use import statement outside a module"；生产构建同样产出 ESM chunk。
   worker: {
-    format: "iife"
+    format: "es"
   },
   build: {
     target: "es2020",

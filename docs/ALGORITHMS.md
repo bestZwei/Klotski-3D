@@ -247,6 +247,7 @@ FIFO 队列用 `head` 游标遍历状态池（solver.ts:321-342）。BFS 按步�
 - **超时**：两个客户端各设 15 秒兜底超时（生成器实测最坏 <0.6s，求解器有自身 `timeBudgetMs`）。超时后 `pending.delete(id)` 并 reject。
 - **资源清理**：`onmessage`/`onerror`/超时/`dispose` 四条路径都清除 timer；`dispose` 会 reject 所有在途 Promise，避免悬空。
 - **降级**：环境无 `Worker` 时回退到同步调用（会阻塞主线程，仅兜底）。
+- **ESM worker**：`vite.config.ts` 设 `worker.format = "es"`，两个 `new Worker(new URL(...))` 都带 `{ type: "module" }`。dev 下 Vite 直接提供带 `import` 的模块文件，若用 classic worker（iife）会当成普通脚本解析并抛 `Cannot use import statement outside a module`；生产构建则把 worker 打成独立 ESM chunk。
 
 ---
 
@@ -304,6 +305,7 @@ FIFO 队列用 `head` 游标遍历状态池（solver.ts:321-342）。BFS 按步�
 | 生成器：无重叠 / 界内 / 可解且可回放；easy 精确 par                             | `tests/generator.test.ts`         |
 | 种子确定性与脏种子规范化                                                        | `tests/generator.test.ts`         |
 | 大规模种子压力（默认跳过，`STRESS=1` 启用）                                     | `tests/generator.stress.test.ts`  |
+| Worker ESM 配置一致性（dev 专属语法错误守卫）                                   | `tests/worker-config.test.ts`     |
 | 真实浏览器端到端（生成 + 提示）                                                 | `tools/e2e-smoke.mjs`             |
 
 **关于独立 oracle**：`tests/solver.invariants.test.ts` 内实现了一个与位压缩求解器完全无关的朴素 BFS（普通对象状态 + 字符串键），对内置小关卡和随机 easy 关卡断言 `solver.par == oracle 最短步数 == 声明 par`。这是"`exact=true` 即真实最优"的独立证明，而不是求解器自证。

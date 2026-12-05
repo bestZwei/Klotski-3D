@@ -19,7 +19,7 @@ function ensureWorker(): Worker | null {
   if (worker) return worker;
   if (typeof Worker === "undefined") return null;
 
-  worker = new Worker(new URL("./solver.worker.ts", import.meta.url));
+  worker = new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
   worker.onmessage = (event: MessageEvent<SolveResponse>) => {
     const msg = event.data;
     if (!msg || msg.type !== "solved") return;
