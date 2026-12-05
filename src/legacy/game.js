@@ -558,9 +558,9 @@ const THREE = { ...ThreeModule, OrbitControls };
         const frameD = 0.072;
         const frameZ = frameD / 2 + 0.02;
         const frameMat = new THREE.MeshStandardMaterial({
-          color: 0xffc93d,
-          emissive: 0x6b4a00,
-          emissiveIntensity: 0.35,
+          color: 0xe8c266,
+          emissive: 0x4a3c12,
+          emissiveIntensity: 0.22,
           roughness: 0.45,
           metalness: 0.08,
           flatShading: false,
@@ -1129,7 +1129,7 @@ const THREE = { ...ThreeModule, OrbitControls };
 
         const edges = new THREE.LineSegments(
           new THREE.EdgesGeometry(geom, 28),
-          new THREE.LineBasicMaterial({ color: 0xd97724, transparent: true, opacity: emphasized ? 0.92 : 0.62, depthWrite: false })
+          new THREE.LineBasicMaterial({ color: 0xd97724, transparent: true, opacity: emphasized ? 0.48 : 0.28, depthWrite: false })
         );
         edges.position.copy(toW);
         ghostGroup.add(edges);
@@ -1263,7 +1263,7 @@ const THREE = { ...ThreeModule, OrbitControls };
                   dashSize: 0.08,
                   gapSize: 0.06,
                   transparent: true,
-                  opacity: activeHL ? 0.85 : 0.44,
+                  opacity: activeHL ? 0.5 : 0.24,
                   depthWrite: false
                 })
               );
@@ -1282,7 +1282,7 @@ const THREE = { ...ThreeModule, OrbitControls };
               new THREE.MeshBasicMaterial({
                 color: isHint ? 0xe67e22 : (isGravityMode() ? 0xd97724 : 0x3b8264),
                 transparent: true,
-                opacity: activeHL ? 0.30 : (step === 1 ? 0.14 : 0.07),
+                opacity: activeHL ? 0.15 : (step === 1 ? 0.08 : 0.04),
                 depthWrite: false
               })
             );
@@ -1293,9 +1293,9 @@ const THREE = { ...ThreeModule, OrbitControls };
             const edgeLines = new THREE.LineSegments(
               new THREE.EdgesGeometry(ghostGeom, 28),
               new THREE.LineBasicMaterial({
-              color: isHint ? 0xd35400 : (isGravityMode() ? 0xd97724 : 0x2f7a5b),
-              transparent: true,
-              opacity: activeHL ? 0.90 : (step === 1 ? 0.68 : 0.38),
+                color: isHint ? 0xd35400 : (isGravityMode() ? 0xd97724 : 0x2f7a5b),
+                transparent: true,
+                opacity: activeHL ? 0.32 : (step === 1 ? 0.20 : 0.10),
                 depthWrite: false
               })
             );

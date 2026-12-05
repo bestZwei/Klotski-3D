@@ -2,11 +2,11 @@
 import type { BlockDef, Level, Move, Vec3 } from "./types";
 
 export const PALETTE = {
-  core: 16011566,
-  sage: 3129488,
-  slate: 4038639,
-  ochre: 16104238,
-  clay: 10190576
+  core: 15237995,
+  sage: 8107677,
+  slate: 7973065,
+  ochre: 15254118,
+  clay: 11115975
 } as const;
 
 export const CLASSIC_LEVELS = [
@@ -27,28 +27,28 @@ export const CLASSIC_LEVELS = [
         isCore: true,
         size: [2, 2, 1],
         pos: [0, 0, 0],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "t1",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 1],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "t2",
         isCore: false,
         size: [1, 1, 1],
         pos: [0, 0, 1],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "t3",
         isCore: false,
         size: [1, 1, 1],
         pos: [0, 1, 1],
-        color: 16104238
+        color: 15254118
       }
     ]
   },
@@ -68,56 +68,56 @@ export const CLASSIC_LEVELS = [
         isCore: true,
         size: [2, 2, 1],
         pos: [0, 0, 0],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "b1",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 0],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b2",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 2, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b3",
         isCore: false,
         size: [1, 1, 2],
         pos: [0, 0, 1],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b4",
         isCore: false,
         size: [1, 1, 2],
         pos: [1, 1, 1],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b5",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 1],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b6",
         isCore: false,
         size: [2, 1, 1],
         pos: [1, 2, 2],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b7",
         isCore: false,
         size: [1, 1, 1],
         pos: [2, 0, 2],
-        color: 10190576
+        color: 11115975
       }
     ]
   },
@@ -137,56 +137,56 @@ export const CLASSIC_LEVELS = [
         isCore: true,
         size: [2, 2, 1],
         pos: [1, 0, 1],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "b1",
         isCore: false,
         size: [2, 1, 2],
         pos: [0, 0, 2],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b2",
         isCore: false,
         size: [1, 1, 2],
         pos: [2, 0, 2],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b3",
         isCore: false,
         size: [2, 1, 2],
         pos: [1, 2, 0],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b4",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 1, 2],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b5",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 1, 3],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b6",
         isCore: false,
         size: [1, 2, 1],
         pos: [1, 0, 0],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b7",
         isCore: false,
         size: [1, 2, 1],
         pos: [1, 1, 3],
-        color: 3129488
+        color: 8107677
       }
     ]
   },
@@ -206,56 +206,56 @@ export const CLASSIC_LEVELS = [
         isCore: true,
         size: [2, 2, 1],
         pos: [0, 2, 0],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "b1",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 2, 0],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b2",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 0, 0],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b3",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 0],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b4",
         isCore: false,
         size: [1, 1, 2],
         pos: [0, 2, 1],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b5",
         isCore: false,
         size: [1, 2, 1],
         pos: [1, 0, 1],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b6",
         isCore: false,
         size: [2, 1, 1],
         pos: [1, 2, 2],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b7",
         isCore: false,
         size: [1, 1, 1],
         pos: [2, 0, 2],
-        color: 10190576
+        color: 11115975
       }
     ]
   },
@@ -275,63 +275,63 @@ export const CLASSIC_LEVELS = [
         isCore: true,
         size: [2, 2, 2],
         pos: [0, 0, 0],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "b1",
         isCore: false,
         size: [2, 1, 2],
         pos: [0, 2, 0],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b2",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 0],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b3",
         isCore: false,
         size: [1, 1, 2],
         pos: [3, 0, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b4",
         isCore: false,
         size: [1, 2, 1],
         pos: [3, 1, 1],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b5",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 0, 2],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b6",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 2],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b7",
         isCore: false,
         size: [1, 1, 1],
         pos: [3, 0, 2],
-        color: 10190576
+        color: 11115975
       },
       {
         id: "b8",
         isCore: false,
         size: [2, 1, 1],
         pos: [1, 2, 2],
-        color: 4038639
+        color: 7973065
       }
     ]
   },
@@ -351,49 +351,49 @@ export const CLASSIC_LEVELS = [
         isCore: true,
         size: [2, 2, 2],
         pos: [0, 0, 0],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "b1",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 2, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b2",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 0],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b3",
         isCore: false,
         size: [2, 1, 2],
         pos: [2, 0, 1],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b4",
         isCore: false,
         size: [1, 2, 1],
         pos: [3, 1, 1],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b5",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 0, 2],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b6",
         isCore: false,
         size: [1, 1, 1],
         pos: [2, 2, 2],
-        color: 10190576
+        color: 11115975
       }
     ]
   },
@@ -413,77 +413,77 @@ export const CLASSIC_LEVELS = [
         isCore: true,
         size: [2, 2, 2],
         pos: [2, 1, 1],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "b1",
         isCore: false,
         size: [2, 1, 2],
         pos: [0, 2, 0],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b2",
         isCore: false,
         size: [2, 1, 2],
         pos: [1, 0, 0],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b3",
         isCore: false,
         size: [2, 1, 2],
         pos: [0, 2, 2],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b4",
         isCore: false,
         size: [1, 2, 1],
         pos: [0, 0, 2],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b5",
         isCore: false,
         size: [1, 1, 2],
         pos: [1, 1, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b6",
         isCore: false,
         size: [2, 1, 1],
         pos: [2, 2, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b7",
         isCore: false,
         size: [1, 2, 1],
         pos: [1, 0, 3],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b8",
         isCore: false,
         size: [2, 1, 2],
         pos: [2, 0, 2],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b9",
         isCore: false,
         size: [1, 2, 1],
         pos: [0, 0, 3],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b10",
         isCore: false,
         size: [1, 2, 1],
         pos: [3, 1, 3],
-        color: 3129488
+        color: 8107677
       }
     ]
   }
@@ -507,28 +507,28 @@ export const GRAVITY_LEVELS = [
         isCore: true,
         size: [2, 2, 1],
         pos: [0, 1, 1],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "g1",
         isCore: false,
         size: [1, 1, 1],
         pos: [0, 0, 1],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "g2",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 1],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "g3",
         isCore: false,
         size: [1, 2, 1],
         pos: [1, 0, 2],
-        color: 4038639
+        color: 7973065
       }
     ]
   },
@@ -548,42 +548,42 @@ export const GRAVITY_LEVELS = [
         isCore: true,
         size: [2, 2, 1],
         pos: [0, 1, 0],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "b1",
         isCore: false,
         size: [1, 1, 2],
         pos: [0, 0, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b2",
         isCore: false,
         size: [1, 1, 2],
         pos: [1, 0, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b3",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 0],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b4",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 0, 2],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b5",
         isCore: false,
         size: [1, 1, 1],
         pos: [1, 1, 2],
-        color: 10190576
+        color: 11115975
       }
     ]
   },
@@ -603,42 +603,42 @@ export const GRAVITY_LEVELS = [
         isCore: true,
         size: [2, 2, 1],
         pos: [0, 1, 0],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "b1",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 0, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b2",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 0],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b3",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 0, 1],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b4",
         isCore: false,
         size: [1, 1, 1],
         pos: [1, 1, 1],
-        color: 10190576
+        color: 11115975
       },
       {
         id: "b5",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 1],
-        color: 3129488
+        color: 8107677
       }
     ]
   },
@@ -658,35 +658,35 @@ export const GRAVITY_LEVELS = [
         isCore: true,
         size: [2, 2, 1],
         pos: [0, 2, 0],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "b1",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 1, 0],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b2",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 0, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b3",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 0],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b4",
         isCore: false,
         size: [1, 1, 2],
         pos: [3, 0, 0],
-        color: 4038639
+        color: 7973065
       }
     ]
   },
@@ -706,56 +706,56 @@ export const GRAVITY_LEVELS = [
         isCore: true,
         size: [2, 2, 1],
         pos: [0, 1, 0],
-        color: 16011566
+        color: 15237995
       },
       {
         id: "b1",
         isCore: false,
         size: [1, 1, 2],
         pos: [0, 0, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b2",
         isCore: false,
         size: [1, 1, 2],
         pos: [1, 0, 0],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b3",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 0],
-        color: 3129488
+        color: 8107677
       },
       {
         id: "b4",
         isCore: false,
         size: [1, 1, 2],
         pos: [3, 0, 0],
-        color: 16104238
+        color: 15254118
       },
       {
         id: "b5",
         isCore: false,
         size: [2, 1, 1],
         pos: [0, 0, 2],
-        color: 4038639
+        color: 7973065
       },
       {
         id: "b6",
         isCore: false,
         size: [1, 1, 1],
         pos: [0, 1, 2],
-        color: 10190576
+        color: 11115975
       },
       {
         id: "b7",
         isCore: false,
         size: [1, 2, 1],
         pos: [2, 0, 1],
-        color: 3129488
+        color: 8107677
       }
     ]
   }
