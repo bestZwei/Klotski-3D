@@ -1785,6 +1785,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         settingsReturnFocus = document.activeElement;
         settingsOpen = true;
         applyDrawerViewOffset(true);
+        document.body.classList.add("settings-open");
         settingsPanel.classList.remove("hidden");
         settingsBackdrop.classList.remove("hidden");
         btnSettings.setAttribute("aria-expanded", "true");
@@ -1801,6 +1802,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         if (!settingsOpen) return;
         settingsOpen = false;
         applyDrawerViewOffset(false);
+        document.body.classList.remove("settings-open");
         settingsPanel.classList.add("hidden");
         settingsBackdrop.classList.add("hidden");
         btnSettings.setAttribute("aria-expanded", "false");
@@ -1816,6 +1818,60 @@ const THREE = { ...ThreeModule, OrbitControls };
       });
       document.getElementById("btn-close-settings").addEventListener("click", closeSettingsPanel);
       settingsBackdrop.addEventListener("click", closeSettingsPanel);
+
+      // ---- 底部快捷工具栏：联动既有控件，不复制核心逻辑 ----
+      const qbLevel = document.getElementById("qb-level");
+      const qbLevelName = document.getElementById("qb-level-name");
+      const qbRandom = document.getElementById("qb-random");
+      const qbXray = document.getElementById("qb-xray");
+      const qbViews = [...document.querySelectorAll(".qb-view")];
+
+      // 关卡按钮：打开设置面板并展开关卡下拉
+      qbLevel.addEventListener("click", () => {
+        openSettingsPanel("sec-level");
+        document.getElementById("level-face").click();
+      });
+      // 同步关卡名（level-face 的文字由 refreshStyledSelect 更新）
+      const syncQbLevelName = () => {
+        const face = document.getElementById("level-face");
+        qbLevelName.textContent = face ? face.textContent.trim() : "";
+      };
+      // 用 MutationObserver 监听关卡 face 文本变化，避免侵入多处更新点
+      const levelFaceEl = document.getElementById("level-face");
+      if (levelFaceEl && window.MutationObserver) {
+        new MutationObserver(syncQbLevelName).observe(levelFaceEl, { childList: true, characterData: true, subtree: true });
+      }
+      syncQbLevelName();
+
+      // 随机新局
+      qbRandom.addEventListener("click", () => document.getElementById("btn-random").click());
+
+      // 视角预设
+      qbViews.forEach(btn => {
+        btn.addEventListener("click", () => {
+          const view = btn.dataset.view;
+          const target = document.querySelector(`#camera-presets button[data-view="${view}"]`);
+          if (target) target.click();
+          qbViews.forEach(b => b.classList.toggle("active", b === btn));
+        });
+      });
+      // 设置面板内切换视角时同步底栏高亮
+      document.querySelectorAll("#camera-presets button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          qbViews.forEach(b => b.classList.toggle("active", b.dataset.view === btn.dataset.view));
+        });
+      });
+
+      // 透视开关
+      qbXray.addEventListener("click", () => document.getElementById("btn-xray").click());
+      const syncQbXray = () => {
+        qbXray.classList.toggle("active", document.getElementById("btn-xray").classList.contains("active"));
+      };
+      const xrayBtn = document.getElementById("btn-xray");
+      if (xrayBtn && window.MutationObserver) {
+        new MutationObserver(syncQbXray).observe(xrayBtn, { attributes: true, attributeFilter: ["class"] });
+      }
+      syncQbXray();
 
       settingsPanel.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {

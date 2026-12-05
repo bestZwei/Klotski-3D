@@ -1154,6 +1154,102 @@
         margin-right: 0;
       }
     }
+    /* ===== 底部快捷工具栏：高频操作外置 ===== */
+    .quick-bar {
+      position: fixed;
+      z-index: 30;
+      left: 50%;
+      bottom: calc(14px + var(--safe-bottom));
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      pointer-events: auto;
+      max-width: calc(100vw - 20px);
+      box-shadow: 0 8px 28px rgba(74, 168, 245, 0.22), inset 0 2px 0 var(--inset-highlight);
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
+    }
+
+    .qb-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-ink);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 0.16s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.16s ease;
+    }
+    .qb-btn:hover { background: rgba(74, 168, 245, 0.14); transform: translateY(-1px); }
+    .qb-btn:active { transform: scale(0.94); }
+    .qb-btn.qb-icon { width: 34px; padding: 0; }
+    .qb-btn.qb-icon.active { background: var(--terracotta); color: #fff; box-shadow: 0 3px 9px rgba(244, 81, 46, 0.3); }
+    .qb-btn.qb-icon:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .qb-level { max-width: 170px; }
+    .qb-level span { overflow: hidden; text-overflow: ellipsis; }
+    .qb-caret { opacity: 0.55; flex-shrink: 0; }
+
+    .qb-divider {
+      width: 1.5px;
+      height: 18px;
+      background: var(--panel-border);
+      flex-shrink: 0;
+    }
+
+    .qb-views {
+      display: inline-flex;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 999px;
+      background: rgba(74, 168, 245, 0.12);
+    }
+    .qb-view {
+      height: 28px;
+      min-width: 34px;
+      padding: 0 7px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-sub);
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .qb-view:hover { color: var(--text-ink); }
+    .qb-view.active {
+      background: var(--surface);
+      color: var(--terracotta-deep);
+      box-shadow: 0 2px 6px rgba(74, 168, 245, 0.18);
+    }
+
+    @media (max-width: 720px) {
+      .quick-bar { gap: 3px; padding: 5px 6px; bottom: calc(10px + var(--safe-bottom)); }
+      .qb-level { max-width: 110px; padding: 0 6px; }
+      .qb-level span { font-size: 11px; }
+      .qb-icon { width: 30px; }
+      .qb-view { min-width: 28px; padding: 0 5px; font-size: 10.5px; }
+    }
+    @media (max-width: 400px) {
+      .qb-level span { display: none; }
+      .qb-level { max-width: 28px; padding: 0; }
+      .qb-view { min-width: 24px; padding: 0 4px; font-size: 11px; }
+      .qb-view { font-size: 0; }
+      .qb-view::after { content: attr(data-short); font-size: 11px; }
+    }
+    /* 设置面板打开时隐藏底栏，避免遮挡弹层内容 */
+    body.settings-open .quick-bar { opacity: 0; transform: translateX(-50%) translateY(20px); pointer-events: none; }
   </style>
 </head>
 <body>
@@ -1217,6 +1313,30 @@
       <span id="status-text">拖动方块到落点，或点击绿色虚影；一次滑动计 1 步。把目标方块移出出口。</span>
     </div>
   </header>
+
+  <!-- 底部快捷工具栏：高频操作外置，无需打开设置面板 -->
+  <nav id="quick-bar" class="quick-bar glass-panel" aria-label="快捷操作 / Quick Actions">
+    <button type="button" id="qb-level" class="qb-btn qb-level" aria-label="切换关卡 / Switch Level">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span id="qb-level-name">01 · 新手教学</span>
+      <svg class="qb-caret" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="qb-divider"></div>
+    <button type="button" id="qb-random" class="qb-btn qb-icon" aria-label="随机新局 / Random Puzzle" title="随机新局">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg>
+    </button>
+    <div class="qb-divider"></div>
+    <div class="qb-views" role="group" aria-label="视角预设 / Camera Presets">
+      <button type="button" class="qb-view active" data-view="iso" data-short="等" aria-label="等轴视角" title="等轴">等轴</button>
+      <button type="button" class="qb-view" data-view="front" data-short="正" aria-label="正视视角" title="正视">正视</button>
+      <button type="button" class="qb-view" data-view="side" data-short="侧" aria-label="侧视视角" title="侧视">侧视</button>
+      <button type="button" class="qb-view" data-view="top" data-short="俯" aria-label="俯视视角" title="俯视">俯视</button>
+    </div>
+    <div class="qb-divider"></div>
+    <button type="button" id="qb-xray" class="qb-btn qb-icon" aria-label="透视模式 / X-Ray View" title="透视模式">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+  </nav>
 
   <!-- 统一设置面板：手机为底部弹层，桌面为右侧抽屉 -->
   <div id="settings-backdrop" class="settings-backdrop hidden"></div>
