@@ -5,7 +5,11 @@ import type { SolveRequest, SolveResponse } from "./protocol";
 interface Pending {
   resolve: (result: SolveResult | null) => void;
   reject: (err: unknown) => void;
+  timer: ReturnType<typeof setTimeout>;
 }
+
+// 求解本身有 timeBudgetMs；此处只兜底 worker 崩溃/消息丢失。
+const SOLVE_TIMEOUT_MS = 15000;
 
 let worker: Worker | null = null;
 let seq = 0;
@@ -22,11 +26,16 @@ function ensureWorker(): Worker | null {
     const slot = pending.get(msg.id);
     if (!slot) return;
     pending.delete(msg.id);
-    slot.resolve(msg.result);
+    clearTimeout(slot.timer);
+    if (msg.error) slot.reject(new Error(msg.error));
+    else slot.resolve(msg.result);
   };
   worker.onerror = (event) => {
     const err = new Error(event.message || "solver worker crashed");
-    for (const slot of pending.values()) slot.reject(err);
+    for (const slot of pending.values()) {
+      clearTimeout(slot.timer);
+      slot.reject(err);
+    }
     pending.clear();
     worker?.terminate();
     worker = null;
@@ -66,7 +75,11 @@ export function solveAsync(
   };
 
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`solver timed out after ${SOLVE_TIMEOUT_MS}ms`));
+    }, SOLVE_TIMEOUT_MS);
+    pending.set(id, { resolve, reject, timer });
     w.postMessage(request);
   });
 }
@@ -74,5 +87,6 @@ export function solveAsync(
 export function disposeSolverWorker(): void {
   worker?.terminate();
   worker = null;
+  for (const slot of pending.values()) clearTimeout(slot.timer);
   pending.clear();
 }

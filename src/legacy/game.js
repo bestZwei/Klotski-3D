@@ -11,7 +11,7 @@ import { createScene } from "../ui/scene";
 import {
   createSolidChamferedBoxGeometry,
   createRoundedBlockGeometry,
-  createCylinderBarGeometry,
+  createZebraFrameGeometry,
   createVolumeCornerBrackets,
   clearGroupSafely
 } from "../ui/geometry";
@@ -552,53 +552,21 @@ const THREE = { ...ThreeModule, OrbitControls };
         const openW = dirVec.x !== 0 ? exitDef.size[2] : exitDef.size[0];
         const openH = exitDef.size[1];
 
+        // 出口门框：一体成型的圆角环形框，黑白 45° 终点线斜纹连续绕框，边缘倒角收光。
+        // 竖直接缝为零，转角不断纹；正面、侧面、背面都吃到同一张无缝纹理。
         const archGroup = new THREE.Group();
         archGroup.position.copy(gateCenter);
         archGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dirVec);
 
-        const barR = 0.042;      // 门框圆管半径
-        const frameZ = barR;
-
-        // 出口门框 = 斑马纹圆管（黑白相间的 45° 斜纹）+ 深灰球关节，整体圆润。
-        // 斜纹用单例 canvas 纹理；圆管 UV 按整数周期缩放，接缝无缝。
-        const pipeMat = new THREE.MeshStandardMaterial({
+        const frameMat = new THREE.MeshStandardMaterial({
           map: getFinishLineTexture(),
-          roughness: 0.55,
-          metalness: 0
+          roughness: 0.52,
+          metalness: 0.02
         });
-        const jointMat = new THREE.MeshStandardMaterial({ color: 0x3a3530, roughness: 0.55, metalness: 0 });
-
-        function makePipe(length, axis, radius = barR) {
-          return new THREE.Mesh(createCylinderBarGeometry(length, radius, axis), pipeMat);
-        }
-        function makeJoint(radius = barR) {
-          const geo = new THREE.SphereGeometry(radius, 16, 12);
-          return new THREE.Mesh(geo, jointMat);
-        }
-
-        const postH = openH + barR * 2;
-        const leftBar = makePipe(postH, "y");
-        leftBar.position.set(-openW / 2 - barR, postH / 2 - barR, frameZ);
-        const rightBar = makePipe(postH, "y");
-        rightBar.position.set(openW / 2 + barR, postH / 2 - barR, frameZ);
-        const topBar = makePipe(openW + barR * 2, "x");
-        topBar.position.set(0, openH + barR, frameZ);
-        const sillBar = makePipe(openW + barR * 2, "x", barR * 0.72);
-        sillBar.position.set(0, 0, frameZ);
-
-        // 四角球体把圆管接缝盖住，形成一体化的圆润门框
-        const corners = [
-          [-openW / 2 - barR, openH + barR],
-          [openW / 2 + barR, openH + barR],
-          [-openW / 2 - barR, 0],
-          [openW / 2 + barR, 0]
-        ].map(([cx, cy]) => {
-          const joint = makeJoint();
-          joint.position.set(cx, cy, frameZ);
-          return joint;
-        });
-
-        archGroup.add(leftBar, rightBar, topBar, sillBar, ...corners);
+        const frame = new THREE.Mesh(createZebraFrameGeometry(openW, openH), frameMat);
+        // 让门框中心落在出口格外沿：局部 +Z 已对准 dir，框面略向外偏移。
+        frame.position.z = 0.055;
+        archGroup.add(frame);
         boardGroup.add(archGroup);
         refs.archGroup = archGroup;
         boardExplodeRefs = refs;
@@ -610,27 +578,31 @@ const THREE = { ...ThreeModule, OrbitControls };
       let finishLineTexture = null;
       function getFinishLineTexture() {
         if (finishLineTexture) return finishLineTexture;
-        const size = 128;
+        const size = 256;
         const canvas = document.createElement("canvas");
         canvas.width = size;
         canvas.height = size;
         const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "#fbf8f2";
+        // 暖白底 + 近黑斜带，一条带占半个周期；上下边错开整周期，平铺无缝。
+        ctx.fillStyle = "#26221e";
         ctx.fillRect(0, 0, size, size);
-        ctx.strokeStyle = "#2e2a26";
-        ctx.lineWidth = size / 4;
-        // 一张贴图 = 一个黑白周期，线宽占一半，保证斜纹粗细均匀且无缝平铺
-        for (let i = -size; i <= size * 2; i += size / 2) {
+        ctx.fillStyle = "#f7f4ec";
+        const period = size / 2;
+        for (let k = -size; k <= size * 2; k += period) {
           ctx.beginPath();
-          ctx.moveTo(i, 0);
-          ctx.lineTo(i + size, size);
-          ctx.stroke();
+          ctx.moveTo(k, 0);
+          ctx.lineTo(k + period / 2, 0);
+          ctx.lineTo(k + period / 2 + size, size);
+          ctx.lineTo(k + size, size);
+          ctx.closePath();
+          ctx.fill();
         }
         const tex = new THREE.CanvasTexture(canvas);
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 4;
+        tex.repeat.set(1, 1);
+        tex.anisotropy = 8;
+        if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
         finishLineTexture = tex;
         return tex;
       }
@@ -782,13 +754,14 @@ const THREE = { ...ThreeModule, OrbitControls };
         applyViewLock();
 
         document.getElementById("win-title").textContent = dict.winTitle;
-        document.getElementById("win-desc").textContent = dict.winDesc;
+        const lastPreset = !activeLevel.isRandom && currentLevelIdx >= getLevelPool().length - 1;
+        document.getElementById("win-desc").textContent = lastPreset ? dict.winAllClear : dict.winDesc;
+        document.getElementById("btn-next-level").textContent = lastPreset ? dict.nextRandom : dict.nextLevel;
         document.getElementById("win-seed-label").textContent = dict.winSeedLabel;
         document.getElementById("btn-win-copy-seed").textContent = dict.copySeed;
         document.getElementById("win-lbl-moves").textContent = dict.winMoves;
         document.getElementById("win-lbl-time").textContent = dict.winTime;
         document.getElementById("btn-replay").textContent = dict.replay;
-        document.getElementById("btn-next-level").textContent = dict.nextLevel;
 
         rebuildLayerSlicerButtons();
         populateLevelDropdown();
@@ -956,7 +929,12 @@ const THREE = { ...ThreeModule, OrbitControls };
 
         await yieldToBrowser();
         const t0 = performance.now();
-        const lvl = await generateRandomLevelAsync(gameMode, currentDifficulty, customSeed);
+        let lvl = null;
+        try {
+          lvl = await generateRandomLevelAsync(gameMode, currentDifficulty, customSeed);
+        } catch (err) {
+          console.warn("[Klotski3D] 随机关生成失败:", err);
+        }
         const dtMs = Math.max(1, Math.round(performance.now() - t0));
 
         isGenerating = false;
@@ -1112,6 +1090,12 @@ const THREE = { ...ThreeModule, OrbitControls };
             } else {
               seedRow.classList.remove("visible");
             }
+
+            // 预设关全通关后，把「下一关」改成引导随机关，并说明原因，避免点了像没反应。
+            const pool = getLevelPool();
+            const isLastPreset = !activeLevel.isRandom && currentLevelIdx >= pool.length - 1;
+            document.getElementById("win-desc").textContent = isLastPreset ? dict.winAllClear : dict.winDesc;
+            document.getElementById("btn-next-level").textContent = isLastPreset ? dict.nextRandom : dict.nextLevel;
 
             document.getElementById("win-modal").classList.add("open");
             document.getElementById("btn-next-level").focus();
@@ -2081,6 +2065,9 @@ const THREE = { ...ThreeModule, OrbitControls };
           } else {
             showToast(t().hintDeep, 2200, "warn");
           }
+        } catch (err) {
+          console.warn("[Klotski3D] 提示求解失败:", err);
+          showToast(t().hintDeep, 2200, "warn");
         } finally {
           btnHint.disabled = false;
         }

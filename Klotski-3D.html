@@ -1143,7 +1143,7 @@
 
     <!-- 流式动态状态提示胶囊（无截断，自动换行） -->
     <div id="status-toast" class="glass-panel" role="status" aria-live="polite">
-      <span id="mode-pill" class="mode-pill">6 向自由</span>
+      <span id="mode-pill" class="mode-pill">经典模式</span>
       <span id="status-text">拖动方块到落点，或点击绿色虚影；一次滑动计 1 步。把目标方块移出出口。</span>
     </div>
   </header>
@@ -1384,8 +1384,8 @@
         reset: "重置",
         sound: "音效",
         help: "帮助",
-        pillClassic: "6 向自由",
-        pillGravity: "水平 + 下落",
+        pillClassic: "经典模式",
+        pillGravity: "重力模式",
         defaultTipClassic: "拖动方块到落点，或点击绿色虚影；一次滑动计 1 步。把目标方块移出出口。",
         defaultTipGravity: "每步水平移动 1 格。抽走下方支撑，上方方块会自动下落。",
         defaultTipClassicShort: "拖到落点或点绿影，1 步到底；把目标方块移出出口",
@@ -1425,6 +1425,8 @@
         stepUnit: " 步",
         replay: "再来一局",
         nextLevel: "下一关",
+        nextRandom: "挑战随机关",
+        winAllClear: "预设关卡已全部通关！试试随机种子关卡，每次都不一样。",
         generating: "正在生成有解残局…",
         genSuccess: (isGrav, seed, ms, par, exact) =>
           `已生成有解${isGrav ? "重力" : "经典"}局 #${seed} · ${exact ? "最优" : "参考"} ${par} 步`,
@@ -1445,7 +1447,7 @@
           `${modeLabel} ${stepIdx}/${total} · 把 [${blockName}] 向${dirText}移动 ${steps} 格`,
         tutStepMsgShort: (modeLabel, stepIdx, total, blockName, dirText, steps) =>
           `${stepIdx}/${total} · ${blockName} 向${dirText} ${steps} 格`,
-        tutGoalClassic: "游戏目标：把橙色目标方块移到出口（黄色门框处）。拖动方块或点击绿色虚影。",
+        tutGoalClassic: "游戏目标：把橙色目标方块移到出口（斑马线门框处）。拖动方块或点击绿色虚影。",
           tutGoalGravity: "游戏目标：把橙色目标方块移到出口。每步只能水平移动 1 格，抽走支撑后上方方块会下落。",
           tutGoalClassicShort: "目标：橙色方块移出出口",
           tutGoalGravityShort: "目标：橙色方块移出出口，每步水平 1 格",
@@ -1522,8 +1524,8 @@
         reset: "Reset",
         sound: "Sound",
         help: "Help",
-        pillClassic: "6-Dir Free",
-        pillGravity: "Horizontal + Drop",
+        pillClassic: "Classic",
+        pillGravity: "Gravity",
         defaultTipClassic: "Drag a block to its landing cell, or click a green ghost. One slide = 1 move. Get the target block out of the exit.",
         defaultTipGravity: "Move 1 cell horizontally per step. Pull out the support and blocks above will fall.",
         defaultTipClassicShort: "Drag/click ghost · 1 move · Target block to exit",
@@ -1563,6 +1565,8 @@
         stepUnit: "",
         replay: "Replay",
         nextLevel: "Next Level",
+        nextRandom: "Random Puzzle",
+        winAllClear: "All built-in levels cleared! Try a random seed puzzle for a new challenge.",
         generating: "Generating a solvable puzzle…",
         genSuccess: (isGrav, seed, ms, par, exact) =>
           `Solvable ${isGrav ? "gravity" : "classic"} #${seed} · ${exact ? "optimal" : "ref."} ${par} moves`,
@@ -1583,7 +1587,7 @@
           `${modeLabel} ${stepIdx}/${total} · Move [${blockName}] ${dirText} ${steps} ${steps > 1 ? "cells" : "cell"}`,
         tutStepMsgShort: (modeLabel, stepIdx, total, blockName, dirText, steps) =>
           `${stepIdx}/${total} · ${blockName} ${dirText} ${steps} ${steps > 1 ? "cells" : "cell"}`,
-        tutGoalClassic: "Goal: move the orange target block to the exit (golden gate). Drag blocks or click the green ghost.",
+        tutGoalClassic: "Goal: move the orange target block to the exit (zebra-striped gate). Drag blocks or click the green ghost.",
           tutGoalGravity: "Goal: move the orange target block to the exit. One horizontal cell per move; unsupported blocks fall.",
           tutGoalClassicShort: "Goal: orange block to the exit",
           tutGoalGravityShort: "Goal: orange block out, 1 cell per move",
@@ -2124,28 +2128,100 @@
       return geo;
     }
 
+    // 终点门框：四边闭合的圆角矩形框，下沿正好落在出口格地板上，倒角收光。
+    // ExtrudeGeometry 的 UV 取局部 xy，45° 斜纹绕整框连续，四个转角都不留接缝。
+    function createZebraFrameGeometry(openW, openH, barW = 0.055, depth = 0.045) {
+      const hx = openW / 2 + barW;
+      const bottom = -openH / 2;
+      const top = openH / 2 + barW;
+      const ix = openW / 2;
+      const innerBottom = bottom + barW;
+      const innerTop = openH / 2;
+      const rOut = Math.min(barW * 1.6, 0.09);
+      const rIn = Math.min(barW * 0.6, 0.035);
+
+      const roundRect = (path, x0, y0, x1, y1, r, clockwise = false) => {
+        r = Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2);
+        if (!clockwise) {
+          path.moveTo(x0 + r, y0);
+          path.lineTo(x1 - r, y0);
+          path.quadraticCurveTo(x1, y0, x1, y0 + r);
+          path.lineTo(x1, y1 - r);
+          path.quadraticCurveTo(x1, y1, x1 - r, y1);
+          path.lineTo(x0 + r, y1);
+          path.quadraticCurveTo(x0, y1, x0, y1 - r);
+          path.lineTo(x0, y0 + r);
+          path.quadraticCurveTo(x0, y0, x0 + r, y0);
+        } else {
+          path.moveTo(x0 + r, y0);
+          path.quadraticCurveTo(x0, y0, x0, y0 + r);
+          path.lineTo(x0, y1 - r);
+          path.quadraticCurveTo(x0, y1, x0 + r, y1);
+          path.lineTo(x1 - r, y1);
+          path.quadraticCurveTo(x1, y1, x1, y1 - r);
+          path.lineTo(x1, y0 + r);
+          path.quadraticCurveTo(x1, y0, x1 - r, y0);
+          path.lineTo(x0 + r, y0);
+        }
+      };
+
+      const shape = new THREE.Shape();
+      roundRect(shape, -hx, bottom, hx, top, rOut);
+      const hole = new THREE.Path();
+      roundRect(hole, -ix, innerBottom, ix, innerTop, rIn, true);
+      shape.holes.push(hole);
+
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth,
+        steps: 1,
+        curveSegments: 8,
+        bevelEnabled: true,
+        bevelThickness: 0.006,
+        bevelSize: 0.006,
+        bevelOffset: 0,
+        bevelSegments: 2
+      });
+      geo.translate(0, 0, -depth / 2);
+      // 所有面统一用局部 xy 投影 UV：正面、倒角、内外侧壁的斜纹相位一致，
+      // 不会出现侧壁换相导致的锯齿/人字纹。
+      const pos = geo.attributes.position;
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        uv.setXY(i, pos.getX(i) * 3, pos.getY(i) * 3);
+      }
+      uv.needsUpdate = true;
+      geo.computeBoundingSphere();
+      return geo;
+    }
+
     let __finishLineTexture = null;
     function getFinishLineTexture() {
       if (__finishLineTexture) return __finishLineTexture;
-      const size = 128;
+      const size = 256;
       const canvas = document.createElement("canvas");
       canvas.width = size;
       canvas.height = size;
       const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#fbf8f2";
+      // 暖白底 + 近黑斜带，一条带占半个周期；上下边错开整周期，平铺无缝。
+      ctx.fillStyle = "#26221e";
       ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = "#2e2a26";
-      ctx.lineWidth = size / 4;
-      for (let i = -size; i <= size * 2; i += size / 2) {
+      ctx.fillStyle = "#f7f4ec";
+      const period = size / 2;
+      for (let k = -size; k <= size * 2; k += period) {
         ctx.beginPath();
-        ctx.moveTo(i, 0);
-        ctx.lineTo(i + size, size);
-        ctx.stroke();
+        ctx.moveTo(k, 0);
+        ctx.lineTo(k + period / 2, 0);
+        ctx.lineTo(k + period / 2 + size, size);
+        ctx.lineTo(k + size, size);
+        ctx.closePath();
+        ctx.fill();
       }
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.anisotropy = 4;
+      tex.repeat.set(1, 1);
+      tex.anisotropy = 8;
+      if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
       __finishLineTexture = tex;
       return tex;
     }
@@ -2822,7 +2898,12 @@
           const shapePool = (!plateUsed && difficulty !== "easy" && rng() < 0.35)
             ? [...plateShapes, ...smallShapes]
             : smallShapes;
-          const shuffled = [...shapePool].sort(() => rng() - 0.5);
+          // Fisher-Yates：sort 的比较器必须是确定函数，用 rng 作比较器会随引擎排序实现变化。
+          const shuffled = [...shapePool];
+          for (let si = shuffled.length - 1; si > 0; si--) {
+            const sj = Math.floor(rng() * (si + 1));
+            [shuffled[si], shuffled[sj]] = [shuffled[sj], shuffled[si]];
+          }
 
           for (const shp of shuffled) {
             if (cx + shp[0] > GX || cy + shp[1] > GY || cz + shp[2] > GZ) continue;
@@ -3164,9 +3245,12 @@
               }
               if (orphanAbove) continue;
 
+              // 必须与 seenStates 用同一套坐标：先算出沉降后的盘面再取 key。
               const oldPos = b.pos;
               b.pos = [nx, ny, nz];
-              const nextKey = packBlocksListToBigInt(blocksList);
+              const trialBlocks = blocksList.map(b => ({ ...b, pos: [...b.pos], size: [...b.size] }));
+              settleBlocksGravity(trialBlocks);
+              const nextKey = packBlocksListToBigInt(trialBlocks);
               b.pos = oldPos;
 
               const isNovel = !seenStates.has(nextKey);
@@ -3729,49 +3813,21 @@
         const openW = dirVec.x !== 0 ? exitDef.size[2] : exitDef.size[0];
         const openH = exitDef.size[1];
 
+        // 出口门框：一体成型的圆角环形框，黑白 45° 终点线斜纹连续绕框，边缘倒角收光。
+        // 竖直接缝为零，转角不断纹；正面、侧面、背面都吃到同一张无缝纹理。
         const archGroup = new THREE.Group();
         archGroup.position.copy(gateCenter);
         archGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dirVec);
 
-        const barR = 0.042;
-        const frameZ = barR;
-
-        // 出口门框 = 45° 黑白终点线斜纹，柱身圆管 + 转角球，整体圆润无棱角
-        const pipeMat = new THREE.MeshStandardMaterial({
+        const frameMat = new THREE.MeshStandardMaterial({
           map: getFinishLineTexture(),
-          roughness: 0.55,
-          metalness: 0
+          roughness: 0.52,
+          metalness: 0.02
         });
-        const jointMat = new THREE.MeshStandardMaterial({ color: 0x3a3530, roughness: 0.55, metalness: 0 });
-        function makePipe(length, axis, radius = barR) {
-          return new THREE.Mesh(createCylinderBarGeometry(length, radius, axis), pipeMat);
-        }
-        function makeJoint(radius = barR) {
-          return new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), jointMat);
-        }
-
-        const postH = openH + barR * 2;
-        const leftBar = makePipe(postH, "y");
-        leftBar.position.set(-openW / 2 - barR, postH / 2 - barR, frameZ);
-        const rightBar = makePipe(postH, "y");
-        rightBar.position.set(openW / 2 + barR, postH / 2 - barR, frameZ);
-        const topBar = makePipe(openW + barR * 2, "x");
-        topBar.position.set(0, openH + barR, frameZ);
-        const sillBar = makePipe(openW + barR * 2, "x", barR * 0.72);
-        sillBar.position.set(0, 0, frameZ);
-
-        const corners = [
-          [-openW / 2 - barR, openH + barR],
-          [openW / 2 + barR, openH + barR],
-          [-openW / 2 - barR, 0],
-          [openW / 2 + barR, 0]
-        ].map(([cx, cy]) => {
-          const joint = makeJoint();
-          joint.position.set(cx, cy, frameZ);
-          return joint;
-        });
-
-        archGroup.add(leftBar, rightBar, topBar, sillBar, ...corners);
+        const frame = new THREE.Mesh(createZebraFrameGeometry(openW, openH), frameMat);
+        // 让门框中心落在出口格外沿：局部 +Z 已对准 dir，框面略向外偏移。
+        frame.position.z = 0.055;
+        archGroup.add(frame);
         boardGroup.add(archGroup);
         refs.archGroup = archGroup;
         boardExplodeRefs = refs;
@@ -3915,13 +3971,14 @@
         applyViewLock();
 
         document.getElementById("win-title").textContent = dict.winTitle;
-        document.getElementById("win-desc").textContent = dict.winDesc;
+        const lastPreset = !activeLevel.isRandom && currentLevelIdx >= getLevelPool().length - 1;
+        document.getElementById("win-desc").textContent = lastPreset ? dict.winAllClear : dict.winDesc;
+        document.getElementById("btn-next-level").textContent = lastPreset ? dict.nextRandom : dict.nextLevel;
         document.getElementById("win-seed-label").textContent = dict.winSeedLabel;
         document.getElementById("btn-win-copy-seed").textContent = dict.copySeed;
         document.getElementById("win-lbl-moves").textContent = dict.winMoves;
         document.getElementById("win-lbl-time").textContent = dict.winTime;
         document.getElementById("btn-replay").textContent = dict.replay;
-        document.getElementById("btn-next-level").textContent = dict.nextLevel;
 
         rebuildLayerSlicerButtons();
         populateLevelDropdown();
@@ -4084,7 +4141,12 @@
 
         await yieldToBrowser();
         const t0 = performance.now();
-        const lvl = await generateRandomLevelAsync(gameMode, currentDifficulty, customSeed);
+        let lvl = null;
+        try {
+          lvl = await generateRandomLevelAsync(gameMode, currentDifficulty, customSeed);
+        } catch (err) {
+          console.warn("[Klotski3D] 随机关生成失败:", err);
+        }
         const dtMs = Math.max(1, Math.round(performance.now() - t0));
 
         isGenerating = false;
@@ -4240,6 +4302,12 @@
             } else {
               seedRow.classList.remove("visible");
             }
+
+            // 预设关全通关后，把「下一关」改成引导随机关，并说明原因，避免点了像没反应。
+            const pool = getLevelPool();
+            const isLastPreset = !activeLevel.isRandom && currentLevelIdx >= pool.length - 1;
+            document.getElementById("win-desc").textContent = isLastPreset ? dict.winAllClear : dict.winDesc;
+            document.getElementById("btn-next-level").textContent = isLastPreset ? dict.nextRandom : dict.nextLevel;
 
             document.getElementById("win-modal").classList.add("open");
             document.getElementById("btn-next-level").focus();

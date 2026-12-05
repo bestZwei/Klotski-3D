@@ -14,6 +14,7 @@ export interface SolveResponse {
   id: number;
   result: SolveResult | null;
   elapsedMs: number;
+  error?: string;
 }
 
 export type WorkerRequest = SolveRequest;

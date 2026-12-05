@@ -278,7 +278,12 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       let chosenShp: Vec3 = [1, 1, 1];
       const shapePool =
         !plateUsed && difficulty !== "easy" && rng() < 0.35 ? [...plateShapes, ...smallShapes] : smallShapes;
-      const shuffled = [...shapePool].sort(() => rng() - 0.5);
+      // Fisher-Yates：sort 的比较器必须是确定函数，用 rng 作比较器会随引擎排序实现变化。
+      const shuffled = [...shapePool];
+      for (let si = shuffled.length - 1; si > 0; si--) {
+        const sj = Math.floor(rng() * (si + 1));
+        [shuffled[si], shuffled[sj]] = [shuffled[sj], shuffled[si]];
+      }
 
       for (const shp of shuffled) {
         if (cx + shp[0] > GX || cy + shp[1] > GY || cz + shp[2] > GZ) continue;
@@ -690,9 +695,12 @@ export function generateGravityLevel(difficulty: Difficulty, seed: string): Leve
           }
           if (orphanAbove) continue;
 
+          // 必须与 seenStates 用同一套坐标：先算出沉降后的盘面再取 key。
           const oldPos = b.pos;
           b.pos = [nx, ny, nz];
-          const nextKey = packBlocks(blocksList);
+          const trialBlocks = cloneBlocks(blocksList);
+          settleGravity(trialBlocks);
+          const nextKey = packBlocks(trialBlocks);
           b.pos = oldPos;
 
           const isNovel = !seenStates.has(nextKey);

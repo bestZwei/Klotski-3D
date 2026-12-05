@@ -73,6 +73,7 @@ export function solve(
   const isGravity = options.isGravity ?? false;
   const timeBudgetMs = options.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS;
   const noDeadline = options.noDeadline ?? false;
+  const bfsOnly = options.bfsOnly ?? false;
 
   const n = blocksState.length;
   if (n === 0 || n > MAX_SOLVER_BLOCKS) return null;
@@ -87,7 +88,8 @@ export function solve(
   }
 
   const startKey = packPositionsToBigInt(0, n);
-  const cacheTag = `${isGravity ? "G" : "C"}_${levelId}_${startKey.toString(36)}_${stateCap}`;
+  // 预算参数必须进缓存键：短预算超时缓存 null，长预算调用若命中会误判无解。
+  const cacheTag = `${isGravity ? "G" : "C"}_${levelId}_${startKey.toString(36)}_${stateCap}_${timeBudgetMs}_${noDeadline ? 1 : 0}_${bfsOnly ? 1 : 0}`;
   if (levelId !== "tmp" && cacheTag === cachedSolKey) {
     return cachedSolResult;
   }
@@ -339,7 +341,7 @@ export function solve(
     }
   }
 
-  if (options.bfsOnly) {
+  if (bfsOnly) {
     if (levelId !== "tmp") {
       cachedSolKey = cacheTag;
       cachedSolResult = null;

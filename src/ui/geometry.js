@@ -26,6 +26,72 @@ export function createCylinderBarGeometry(length, radius, axis = "y", period = 0
   return geo;
 }
 
+// 终点门框：四边闭合的圆角矩形框，下沿正好落在出口格地板上，倒角收光。
+// ExtrudeGeometry 的 UV 取局部 xy，45° 斜纹绕整框连续，四个转角都不留接缝。
+export function createZebraFrameGeometry(openW, openH, barW = 0.055, depth = 0.045) {
+  const hx = openW / 2 + barW;
+  const bottom = -openH / 2;
+  const top = openH / 2 + barW;
+  const ix = openW / 2;
+  const innerBottom = bottom + barW;
+  const innerTop = openH / 2;
+  const rOut = Math.min(barW * 1.6, 0.09);
+  const rIn = Math.min(barW * 0.6, 0.035);
+
+  const roundRect = (path, x0, y0, x1, y1, r, clockwise = false) => {
+    r = Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2);
+    if (!clockwise) {
+      path.moveTo(x0 + r, y0);
+      path.lineTo(x1 - r, y0);
+      path.quadraticCurveTo(x1, y0, x1, y0 + r);
+      path.lineTo(x1, y1 - r);
+      path.quadraticCurveTo(x1, y1, x1 - r, y1);
+      path.lineTo(x0 + r, y1);
+      path.quadraticCurveTo(x0, y1, x0, y1 - r);
+      path.lineTo(x0, y0 + r);
+      path.quadraticCurveTo(x0, y0, x0 + r, y0);
+    } else {
+      path.moveTo(x0 + r, y0);
+      path.quadraticCurveTo(x0, y0, x0, y0 + r);
+      path.lineTo(x0, y1 - r);
+      path.quadraticCurveTo(x0, y1, x0 + r, y1);
+      path.lineTo(x1 - r, y1);
+      path.quadraticCurveTo(x1, y1, x1, y1 - r);
+      path.lineTo(x1, y0 + r);
+      path.quadraticCurveTo(x1, y0, x1 - r, y0);
+      path.lineTo(x0 + r, y0);
+    }
+  };
+
+  const shape = new THREE.Shape();
+  roundRect(shape, -hx, bottom, hx, top, rOut);
+  const hole = new THREE.Path();
+  roundRect(hole, -ix, innerBottom, ix, innerTop, rIn, true);
+  shape.holes.push(hole);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    steps: 1,
+    curveSegments: 8,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.006,
+    bevelOffset: 0,
+    bevelSegments: 2
+  });
+  geo.translate(0, 0, -depth / 2);
+  // 所有面统一用局部 xy 投影 UV：正面、倒角、内外侧壁的斜纹相位一致，
+  // 不会出现侧壁换相导致的锯齿/人字纹。
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(i, pos.getX(i) * 3, pos.getY(i) * 3);
+  }
+  uv.needsUpdate = true;
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 export function createSolidChamferedBoxGeometry(w, h, d, bevel = 0.055) {
   const hx = Math.max(0.05, w * 0.5);
   const hy = Math.max(0.05, h * 0.5);

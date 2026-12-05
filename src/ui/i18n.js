@@ -52,8 +52,8 @@ export const I18N = {
     reset: "重置",
     sound: "音效",
     help: "帮助",
-    pillClassic: "6 向自由",
-    pillGravity: "水平 + 下落",
+    pillClassic: "经典模式",
+    pillGravity: "重力模式",
     defaultTipClassic: "拖动方块到落点，或点击绿色虚影；一次滑动计 1 步。把目标方块移出出口。",
     defaultTipGravity: "每步水平移动 1 格。抽走下方支撑，上方方块会自动下落。",
     defaultTipClassicShort: "拖到落点或点绿影，1 步到底；把目标方块移出出口",
@@ -98,6 +98,8 @@ export const I18N = {
     stepUnit: " 步",
     replay: "再来一局",
     nextLevel: "下一关",
+    nextRandom: "挑战随机关",
+    winAllClear: "预设关卡已全部通关！试试随机种子关卡，每次都不一样。",
     generating: "正在生成有解残局…",
     genSuccess: (isGrav, seed, ms, par, exact) =>
       `已生成有解${isGrav ? "重力" : "经典"}局 #${seed} · ${exact ? "最优" : "参考"} ${par} 步`,
@@ -118,7 +120,7 @@ export const I18N = {
       `${modeLabel} ${stepIdx}/${total} · 把 [${blockName}] 向${dirText}移动 ${steps} 格`,
     tutStepMsgShort: (modeLabel, stepIdx, total, blockName, dirText, steps) =>
       `${stepIdx}/${total} · ${blockName} 向${dirText} ${steps} 格`,
-    tutGoalClassic: "游戏目标：把橙色目标方块移到出口（黄色门框处）。拖动方块或点击绿色虚影。",
+    tutGoalClassic: "游戏目标：把橙色目标方块移到出口（斑马线门框处）。拖动方块或点击绿色虚影。",
     tutGoalGravity: "游戏目标：把橙色目标方块移到出口。每步只能水平移动 1 格，抽走支撑后上方方块会下落。",
     tutGoalClassicShort: "目标：橙色方块移出出口",
     tutGoalGravityShort: "目标：橙色方块移出出口，每步水平 1 格",
@@ -201,8 +203,8 @@ export const I18N = {
     reset: "Reset",
     sound: "Sound",
     help: "Help",
-    pillClassic: "6-Dir Free",
-    pillGravity: "Horizontal + Drop",
+    pillClassic: "Classic",
+    pillGravity: "Gravity",
     defaultTipClassic:
       "Drag a block to its landing cell, or click a green ghost. One slide = 1 move. Get the target block out of the exit.",
     defaultTipGravity: "Move 1 cell horizontally per step. Pull out the support and blocks above will fall.",
@@ -248,6 +250,8 @@ export const I18N = {
     stepUnit: "",
     replay: "Replay",
     nextLevel: "Next Level",
+    nextRandom: "Random Puzzle",
+    winAllClear: "All built-in levels cleared! Try a random seed puzzle for a new challenge.",
     generating: "Generating a solvable puzzle…",
     genSuccess: (isGrav, seed, ms, par, exact) =>
       `Solvable ${isGrav ? "gravity" : "classic"} #${seed} · ${exact ? "optimal" : "ref."} ${par} moves`,
@@ -270,7 +274,7 @@ export const I18N = {
     tutStepMsgShort: (modeLabel, stepIdx, total, blockName, dirText, steps) =>
       `${stepIdx}/${total} · ${blockName} ${dirText} ${steps} ${steps > 1 ? "cells" : "cell"}`,
     tutGoalClassic:
-      "Goal: move the orange target block to the exit (golden gate). Drag blocks or click the green ghost.",
+      "Goal: move the orange target block to the exit (zebra-striped gate). Drag blocks or click the green ghost.",
     tutGoalGravity:
       "Goal: move the orange target block to the exit. One horizontal cell per move; unsupported blocks fall.",
     tutGoalClassicShort: "Goal: orange block to the exit",

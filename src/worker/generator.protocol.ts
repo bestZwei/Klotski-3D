@@ -13,4 +13,5 @@ export interface GenerateResponse {
   id: number;
   level: Level | null;
   elapsedMs: number;
+  error?: string;
 }

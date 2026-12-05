@@ -13,15 +13,18 @@ ctx.onmessage = (event: MessageEvent<SolveRequest>) => {
   if (!req || req.type !== "solve") return;
   const started = performance.now();
   let result: SolveResponse["result"] = null;
+  let error: string | undefined;
   try {
     result = solve(req.grid, req.blocks, req.exit, req.options);
   } catch (err) {
+    error = String(err);
     console.error("[solver.worker] solve failed", err);
   }
   ctx.postMessage({
     type: "solved",
     id: req.id,
     result,
-    elapsedMs: Math.round(performance.now() - started)
+    elapsedMs: Math.round(performance.now() - started),
+    error
   });
 };

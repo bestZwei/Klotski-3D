@@ -5,7 +5,11 @@ import type { GenerateRequest, GenerateResponse } from "./generator.protocol";
 interface Pending {
   resolve: (level: Level | null) => void;
   reject: (err: unknown) => void;
+  timer: ReturnType<typeof setTimeout>;
 }
+
+// 生成器实测最坏 <0.6s；超时只作为 worker 卡死/消息丢失的兜底。
+const GENERATE_TIMEOUT_MS = 15000;
 
 let worker: Worker | null = null;
 let seq = 0;
@@ -22,11 +26,16 @@ function ensureWorker(): Worker | null {
     const slot = pending.get(msg.id);
     if (!slot) return;
     pending.delete(msg.id);
-    slot.resolve(msg.level);
+    clearTimeout(slot.timer);
+    if (msg.error) slot.reject(new Error(msg.error));
+    else slot.resolve(msg.level);
   };
   worker.onerror = (event) => {
     const err = new Error(event.message || "generator worker crashed");
-    for (const slot of pending.values()) slot.reject(err);
+    for (const slot of pending.values()) {
+      clearTimeout(slot.timer);
+      slot.reject(err);
+    }
     pending.clear();
     worker?.terminate();
     worker = null;
@@ -46,7 +55,11 @@ export function generateAsync(mode: GameMode, difficulty: Difficulty, seed?: str
   const id = ++seq;
   const request: GenerateRequest = { type: "generate", id, mode, difficulty, seed };
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`generator timed out after ${GENERATE_TIMEOUT_MS}ms`));
+    }, GENERATE_TIMEOUT_MS);
+    pending.set(id, { resolve, reject, timer });
     w.postMessage(request);
   });
 }
@@ -54,5 +67,10 @@ export function generateAsync(mode: GameMode, difficulty: Difficulty, seed?: str
 export function disposeGeneratorWorker(): void {
   worker?.terminate();
   worker = null;
+  const err = new Error("generator worker disposed");
+  for (const slot of pending.values()) {
+    clearTimeout(slot.timer);
+    slot.reject(err);
+  }
   pending.clear();
 }
