@@ -29,10 +29,10 @@ export function createScene(container) {
   const particleGroup = new THREE.Group();
   scene.add(boardGroup, projGroup, blockGroup, ghostGroup, particleGroup);
 
-  const hemiLight = new THREE.HemisphereLight(0xfffdf8, 0xcfc4b4, 0.74);
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd7e8f5, 0.72);
   scene.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight(0xfff6e8, 0.86);
+  const dirLight = new THREE.DirectionalLight(0xfffdf5, 0.82);
   dirLight.position.set(7.5, 13.5, 9.0);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(2048, 2048);
@@ -46,7 +46,7 @@ export function createScene(container) {
   dirLight.shadow.bias = -0.0005;
   scene.add(dirLight);
 
-  const fillLight = new THREE.DirectionalLight(0xd8e3f0, 0.28);
+  const fillLight = new THREE.DirectionalLight(0xcfe6ff, 0.3);
   fillLight.position.set(-8, -4, -6);
   scene.add(fillLight);
 

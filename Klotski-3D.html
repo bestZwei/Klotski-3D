@@ -3,21 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/svg+xml" href="/logo.svg" />
   <title>滑块突围</title>
   <style>
     :root {
-      --bg-alabaster: #f4efe6;
-      --bg-warm-stone: #e5ddd0;
-      --panel-bg: rgba(255, 252, 246, 0.90);
-      --panel-bg-solid: #fffcf6;
-      --panel-border: rgba(120, 108, 94, 0.22);
-      --text-ink: #2c2723;
-      --text-sub: #6e655c;
-      --terracotta: #e07a5f;
-      --terracotta-deep: #c85a3e;
-      --sage: #3b8264;
-      --amber: #d97724;
+      --bg-alabaster: #eaf6ff;
+      --bg-warm-stone: #d6ecfb;
+      --panel-bg: rgba(255, 255, 255, 0.92);
+      --panel-bg-solid: #ffffff;
+      --panel-border: rgba(74, 168, 245, 0.22);
+      --text-ink: #243b53;
+      --text-sub: #6b8ba3;
+      --terracotta: #ff6b4a;
+      --terracotta-deep: #e85032;
+      --sage: #36c99a;
+      --amber: #ffc93d;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --safe-left: env(safe-area-inset-left, 0px);
@@ -37,13 +39,13 @@
       margin: 0;
       padding: 0;
       overflow: hidden;
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
+      font-family: "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
       color: var(--text-ink);
       background-color: var(--bg-alabaster);
       background-image:
-        radial-gradient(rgba(120, 108, 94, 0.16) 1px, transparent 1px),
-        radial-gradient(circle at 50% 42%, #faf7f0 0%, var(--bg-alabaster) 58%, var(--bg-warm-stone) 100%);
-      background-size: 22px 22px, 100% 100%;
+        radial-gradient(rgba(74, 168, 245, 0.14) 2px, transparent 2px),
+        radial-gradient(circle at 50% 38%, #ffffff 0%, var(--bg-alabaster) 55%, var(--bg-warm-stone) 100%);
+      background-size: 28px 28px, 100% 100%;
       -webkit-tap-highlight-color: transparent;
     }
 
@@ -105,8 +107,8 @@
 
     .hud-island {
       pointer-events: auto;
-      border-radius: 16px;
-      padding: 6px 10px;
+      border-radius: 22px;
+      padding: 7px 12px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -191,7 +193,7 @@
       font-weight: 500;
       color: var(--text-ink);
       background: rgba(255, 255, 255, 0.66);
-      border: 1px solid rgba(120, 108, 94, 0.24);
+      border: 1px solid rgba(74, 168, 245, 0.28);
       transition: all 0.15s ease;
       white-space: nowrap;
       cursor: pointer;
@@ -220,9 +222,9 @@
     }
 
     .ui-btn.terracotta {
-      background: rgba(224, 122, 95, 0.14);
+      background: rgba(255, 107, 74, 0.14);
       color: var(--terracotta-deep);
-      border-color: rgba(224, 122, 95, 0.38);
+      border-color: rgba(255, 107, 74, 0.42);
       font-weight: 600;
     }
 
@@ -230,7 +232,7 @@
       background: var(--terracotta);
       color: #ffffff;
       border-color: var(--terracotta);
-      box-shadow: 0 4px 12px rgba(224, 122, 95, 0.30);
+      box-shadow: 0 4px 12px rgba(255, 107, 74, 0.34);
     }
 
     .ui-btn.icon-only {
@@ -250,8 +252,8 @@
       background-repeat: no-repeat;
       background-size: 18px 18px;
       background-position: right 5px center;
-      border: 1px solid rgba(120, 108, 94, 0.2);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(44, 39, 35, 0.04);
+      border: 1px solid rgba(74, 168, 245, 0.25);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(36, 59, 83, 0.06);
       outline: none;
       cursor: pointer;
       appearance: none;
@@ -270,15 +272,15 @@
 
     .ui-select:hover:not(:disabled) {
       background-color: #ffffff;
-      border-color: rgba(120, 108, 94, 0.4);
+      border-color: rgba(74, 168, 245, 0.45);
       transform: translateY(-0.5px);
-      box-shadow: inset 0 1px 0 #ffffff, 0 3px 8px rgba(44, 39, 35, 0.08);
+      box-shadow: inset 0 1px 0 #ffffff, 0 3px 8px rgba(36, 59, 83, 0.10);
     }
 
     .ui-select:focus-visible {
       background-color: #ffffff;
       border-color: var(--terracotta);
-      box-shadow: 0 0 0 3px rgba(224, 122, 95, 0.18), 0 2px 6px rgba(44, 39, 35, 0.08);
+      box-shadow: 0 0 0 3px rgba(255, 107, 74, 0.20), 0 2px 6px rgba(36, 59, 83, 0.10);
     }
 
     .ui-select option {
@@ -289,7 +291,7 @@
     }
 
     .ui-select option:checked {
-      background: rgba(224, 122, 95, 0.16);
+      background: rgba(255, 107, 74, 0.18);
       color: var(--terracotta-deep);
     }
 
@@ -369,13 +371,13 @@
 
     .select-option:hover,
     .select-option:focus-visible {
-      background: rgba(224, 122, 95, 0.12);
+      background: rgba(255, 107, 74, 0.14);
       color: var(--terracotta-deep);
       outline: none;
     }
 
     .select-option.selected {
-      background: rgba(224, 122, 95, 0.18);
+      background: rgba(255, 107, 74, 0.20);
       color: var(--terracotta-deep);
       font-weight: 700;
     }
@@ -395,7 +397,7 @@
       text-transform: uppercase;
       color: var(--text-ink);
       background: rgba(255, 255, 255, 0.72);
-      border: 1px solid rgba(120, 108, 94, 0.24);
+      border: 1px solid rgba(74, 168, 245, 0.28);
       outline: none;
       user-select: text;
       -webkit-user-select: text;
@@ -406,7 +408,7 @@
     .seed-input:focus {
       background: #ffffff;
       border-color: var(--terracotta);
-      box-shadow: 0 0 0 2.5px rgba(224, 122, 95, 0.18);
+      box-shadow: 0 0 0 2.5px rgba(255, 107, 74, 0.20);
     }
 
     .stats-group {
@@ -461,14 +463,14 @@
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
-      background: rgba(120, 108, 94, 0.15);
+      background: rgba(74, 168, 245, 0.16);
       color: var(--text-sub);
       white-space: nowrap;
       flex-shrink: 0;
     }
 
     .mode-pill.gravity {
-      background: rgba(224, 122, 95, 0.16);
+      background: rgba(255, 107, 74, 0.18);
       color: var(--terracotta-deep);
     }
 
@@ -499,7 +501,7 @@
     }
 
     .help-list li + li {
-      border-top: 1px dashed rgba(120, 108, 94, 0.16);
+      border-top: 1px dashed rgba(74, 168, 245, 0.18);
     }
 
     .help-list li > span:first-child {
@@ -515,8 +517,8 @@
       border-radius: 5px;
       background: #ffffff;
       color: var(--text-ink);
-      border: 1px solid rgba(120, 108, 94, 0.28);
-      box-shadow: 0 1px 0 rgba(120, 108, 94, 0.2);
+      border: 1px solid rgba(74, 168, 245, 0.30);
+      box-shadow: 0 1px 0 rgba(74, 168, 245, 0.25);
       white-space: nowrap;
     }
 
@@ -538,7 +540,7 @@
       z-index: 41;
       display: flex;
       flex-direction: column;
-      border-radius: 18px;
+      border-radius: 26px;
       padding: 0;
       overflow: hidden;
     }
@@ -630,7 +632,7 @@
       width: 72px;
       height: 5px;
       border-radius: 99px;
-      background: rgba(120, 108, 94, 0.24);
+      background: rgba(74, 168, 245, 0.28);
       outline: none;
       cursor: pointer;
     }
@@ -650,7 +652,7 @@
     input[type="range"]::-moz-range-track {
       height: 5px;
       border-radius: 99px;
-      background: rgba(120, 108, 94, 0.24);
+      background: rgba(74, 168, 245, 0.28);
     }
 
     input[type="range"]::-moz-range-thumb {
@@ -668,7 +670,7 @@
       position: fixed;
       inset: 0;
       z-index: 50;
-      background: rgba(44, 39, 35, 0.38);
+      background: rgba(36, 59, 83, 0.32);
       backdrop-filter: blur(5px);
       -webkit-backdrop-filter: blur(5px);
       display: none;
@@ -737,7 +739,7 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-weight: 700;
       color: var(--text-ink);
-      background: rgba(120, 108, 94, 0.12);
+      background: rgba(74, 168, 245, 0.14);
       padding: 3px 8px;
       border-radius: 6px;
       letter-spacing: 1px;
@@ -747,8 +749,8 @@
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      background: rgba(120, 108, 94, 0.09);
-      border: 1px solid rgba(120, 108, 94, 0.14);
+      background: rgba(74, 168, 245, 0.10);
+      border: 1px solid rgba(74, 168, 245, 0.16);
       border-radius: 16px;
       padding: 12px 8px;
       margin-bottom: 18px;
@@ -1737,11 +1739,11 @@
      * ============================================================================
      */
     const PALETTE = {
-      core:  0xe07a5f, // 目标方块橙 (#e07a5f)
-      sage:  0x6e8e7e, // 鼠尾草绿（立柱）
-      slate: 0x5e7a8c, // 板岩青灰（横梁）
-      ochre: 0xc69a63, // 暖赭石（扁板）
-      clay:  0x9c8f82  // 陶土灰褐（单元块）
+      core:  0xf4512e, // 目标方块：醒目红橙
+      sage:  0x2fc090, // 立柱：薄荷绿
+      slate: 0x3d9fef, // 横梁：晴空蓝
+      ochre: 0xf5bb2e, // 扁板：柠檬黄
+      clay:  0x9b7ef0  // 单元块：薰衣草紫
     };
 
     // 经典教学关 c_01 经精确 BFS 验证的 4 步最优静态路径表
@@ -3113,10 +3115,10 @@
       const particleGroup = new THREE.Group();
       scene.add(boardGroup, projGroup, blockGroup, ghostGroup, particleGroup);
 
-      const hemiLight = new THREE.HemisphereLight(0xfffdf8, 0xcfc4b4, 0.74);
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd7e8f5, 0.72);
       scene.add(hemiLight);
 
-      const dirLight = new THREE.DirectionalLight(0xfff6e8, 0.86);
+      const dirLight = new THREE.DirectionalLight(0xfffdf5, 0.82);
       dirLight.position.set(7.5, 13.5, 9.0);
       dirLight.castShadow = true;
       dirLight.shadow.mapSize.set(2048, 2048);
@@ -3130,7 +3132,7 @@
       dirLight.shadow.bias = -0.0005;
       scene.add(dirLight);
 
-      const fillLight = new THREE.DirectionalLight(0xd8e3f0, 0.28);
+      const fillLight = new THREE.DirectionalLight(0xcfe6ff, 0.30);
       fillLight.position.set(-8, -4, -6);
       scene.add(fillLight);
 
@@ -3552,11 +3554,12 @@
         const frameD = 0.072;
         const frameZ = frameD / 2 + 0.02;
         const frameMat = new THREE.MeshStandardMaterial({
-          color: 0xd99b26,
-          emissive: 0x5c3b06,
-          roughness: 0.32,
-          metalness: 0.25,
-          flatShading: true,
+          color: 0xffc93d,
+          emissive: 0x6b4a00,
+          emissiveIntensity: 0.35,
+          roughness: 0.45,
+          metalness: 0.08,
+          flatShading: false,
           transparent: false,
           opacity: 1.0,
           depthWrite: true
@@ -3783,19 +3786,18 @@
         setExplodeFactor(0, true);
 
         blocks = lvl.blocks.map(def => {
-          const gap = 0.04;
+          const gap = 0.06;
           const geom = createSolidChamferedBoxGeometry(
             def.size[0] - gap,
             def.size[1] - gap,
             def.size[2] - gap,
-            0.055
+            0.09
           );
           const mat = new THREE.MeshStandardMaterial({
             color: def.color,
-            map: grainTexture,
-            roughness: def.isCore ? 0.38 : 0.62,
-            metalness: def.isCore ? 0.06 : 0.02,
-            flatShading: true,
+            roughness: def.isCore ? 0.32 : 0.46,
+            metalness: 0,
+            flatShading: false,
             transparent: false,
             opacity: 1.0,
             depthWrite: true
@@ -3806,12 +3808,13 @@
           mesh.frustumCulled = false;
           mesh.userData.blockId = def.id;
 
+          const edgeColor = new THREE.Color(def.color).multiplyScalar(0.55);
           const wireLine = new THREE.LineSegments(
             new THREE.EdgesGeometry(geom, 28),
             new THREE.LineBasicMaterial({
-              color: def.isCore ? 0x7c3320 : 0x3b3530,
+              color: edgeColor,
               transparent: true,
-              opacity: 0.24,
+              opacity: 0.35,
               depthWrite: false
             })
           );
@@ -4137,6 +4140,13 @@
         }
       }
 
+      // 来源块高亮：用方块自身颜色压暗后的同色系，避免橙色硬高亮的突兀感
+      function def2Emissive(block) {
+        const c = new THREE.Color(block.mesh.material.color.getHex());
+        c.multiplyScalar(0.24);
+        return c.getHex();
+      }
+
       function refreshVisualGuides() {
         needsRender = true;
         clearGroupSafely(ghostGroup);
@@ -4170,15 +4180,14 @@
 
           b.mesh.traverse(child => {
             if (child.userData && child.userData.isEdgeWire) {
-              child.material.opacity = isGhostSource ? 0.95 : (isSemi ? 0.36 : 0.22);
+              child.material.opacity = isSemi ? 0.36 : 0.18;
             }
           });
 
-          b.hoverLift = isGhostSource ? 0.05 : ((b.id === focusId && !isWinning) ? 0.024 : 0);
+          b.hoverLift = (b.id === focusId && !isWinning) ? 0.018 : 0;
           mat.emissive.setHex(
-            hintMove && hintMove.blockId === b.id ? 0x3d2310 :
-            isGhostSource ? 0x6b3a12 :
-            (b.id === focusId ? 0x1a1511 : 0x000000)
+            hintMove && hintMove.blockId === b.id ? 0x1a1208 :
+            isGhostSource ? def2Emissive(b) : 0x000000
           );
         });
 
@@ -4275,15 +4284,16 @@
             if (isHoveredGhost) {
               const link = new THREE.Line(
                 new THREE.BufferGeometry().setFromPoints([startCenter, wCenter]),
-                new THREE.LineBasicMaterial({
-                  color: 0xe67e22,
+                new THREE.LineDashedMaterial({
+                  color: 0xffffff,
+                  dashSize: 0.12,
+                  gapSize: 0.09,
                   transparent: true,
-                  opacity: 0.95,
-                  depthWrite: false,
-                  depthTest: false
+                  opacity: 0.5,
+                  depthWrite: false
                 })
               );
-              link.renderOrder = 998;
+              link.computeLineDistances();
               ghostGroup.add(link);
             }
 
@@ -4954,7 +4964,16 @@
           animating = true;
         }
 
+        if (hoveredGhostAction) {
+          const srcBlock = blocks.find(b => b.id === hoveredGhostAction.blockId);
+          if (srcBlock) {
+            const pulse = 0.55 + 0.45 * Math.sin(clock.elapsedTime * 3.2);
+            srcBlock.mesh.material.emissiveIntensity = 0.35 + pulse * 0.35;
+            animating = true;
+          }
+        }
         blocks.forEach(b => {
+          if (b.id !== hoveredGhostAction?.blockId) b.mesh.material.emissiveIntensity = 1;
           if (b.fallDelay > 0 || b.fallOffsetY > 0 || b.hoverLift > 0 ||
               b.dragOffset.lengthSq() > 1e-6 || b.bumpOffset.lengthSq() > 1e-6 ||
               b.exitSlideOffset.lengthSq() > 1e-6) {

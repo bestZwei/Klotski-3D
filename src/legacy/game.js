@@ -473,7 +473,7 @@ const THREE = { ...ThreeModule, OrbitControls };
 
         const floorRim = new THREE.LineSegments(
           new THREE.EdgesGeometry(new THREE.PlaneGeometry(GX, GZ)),
-          new THREE.LineBasicMaterial({ color: 0x6e6358, transparent: true, opacity: 0.52, depthWrite: false })
+          new THREE.LineBasicMaterial({ color: 0x8bb8d8, transparent: true, opacity: 0.68, depthWrite: false })
         );
         floorRim.rotation.x = -Math.PI / 2;
         floorRim.position.set(0, 0.002, 0);
@@ -493,7 +493,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         floorGridGeom.setAttribute("position", new THREE.Float32BufferAttribute(gridPts, 3));
         const floorGridLines = new THREE.LineSegments(
           floorGridGeom,
-          new THREE.LineBasicMaterial({ color: 0x7a6f63, transparent: true, opacity: 0.22, depthWrite: false })
+          new THREE.LineBasicMaterial({ color: 0x9fc8e4, transparent: true, opacity: 0.45, depthWrite: false })
         );
         boardGroup.add(floorGridLines);
         refs.floorGridLines = floorGridLines;
@@ -501,7 +501,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         const boxGeom = new THREE.BoxGeometry(GX, GY, GZ);
         const wireframe = new THREE.LineSegments(
           new THREE.EdgesGeometry(boxGeom),
-          new THREE.LineBasicMaterial({ color: 0x756a5e, transparent: true, opacity: 0.42, depthWrite: false })
+          new THREE.LineBasicMaterial({ color: 0x9fc8e4, transparent: true, opacity: 0.38, depthWrite: false })
         );
         wireframe.position.set(0, GY / 2, 0);
         boardGroup.add(wireframe);
@@ -558,11 +558,12 @@ const THREE = { ...ThreeModule, OrbitControls };
         const frameD = 0.072;
         const frameZ = frameD / 2 + 0.02;
         const frameMat = new THREE.MeshStandardMaterial({
-          color: 0xd99b26,
-          emissive: 0x5c3b06,
-          roughness: 0.32,
-          metalness: 0.25,
-          flatShading: true,
+          color: 0xffc93d,
+          emissive: 0x6b4a00,
+          emissiveIntensity: 0.35,
+          roughness: 0.45,
+          metalness: 0.08,
+          flatShading: false,
           transparent: false,
           opacity: 1.0,
           depthWrite: true
@@ -807,19 +808,18 @@ const THREE = { ...ThreeModule, OrbitControls };
         setExplodeFactor(0, true);
 
         blocks = lvl.blocks.map(def => {
-          const gap = 0.04;
+          const gap = 0.06;
           const geom = createSolidChamferedBoxGeometry(
             def.size[0] - gap,
             def.size[1] - gap,
             def.size[2] - gap,
-            0.055
+            0.09
           );
           const mat = new THREE.MeshStandardMaterial({
             color: def.color,
-            map: grainTexture,
-            roughness: def.isCore ? 0.38 : 0.62,
-            metalness: def.isCore ? 0.06 : 0.02,
-            flatShading: true,
+            roughness: def.isCore ? 0.32 : 0.46,
+            metalness: 0,
+            flatShading: false,
             transparent: false,
             opacity: 1.0,
             depthWrite: true
@@ -830,12 +830,13 @@ const THREE = { ...ThreeModule, OrbitControls };
           mesh.frustumCulled = false;
           mesh.userData.blockId = def.id;
 
+          const edgeColor = new THREE.Color(def.color).multiplyScalar(0.55);
           const wireLine = new THREE.LineSegments(
             new THREE.EdgesGeometry(geom, 28),
             new THREE.LineBasicMaterial({
-              color: def.isCore ? 0x7c3320 : 0x3b3530,
+              color: edgeColor,
               transparent: true,
-              opacity: 0.24,
+              opacity: 0.35,
               depthWrite: false
             })
           );
@@ -1166,6 +1167,13 @@ const THREE = { ...ThreeModule, OrbitControls };
         }
       }
 
+      // 来源块高亮：用方块自身颜色压暗后的同色系，避免橙色硬高亮的突兀感
+      function def2Emissive(block) {
+        const c = new THREE.Color(block.mesh.material.color.getHex());
+        c.multiplyScalar(0.24);
+        return c.getHex();
+      }
+
       function refreshVisualGuides() {
         needsRender = true;
         clearGroupSafely(ghostGroup);
@@ -1199,15 +1207,15 @@ const THREE = { ...ThreeModule, OrbitControls };
 
           b.mesh.traverse(child => {
             if (child.userData && child.userData.isEdgeWire) {
-              child.material.opacity = isGhostSource ? 0.95 : (isSemi ? 0.36 : 0.22);
+              child.material.opacity = isSemi ? 0.36 : 0.18;
             }
           });
 
-          b.hoverLift = isGhostSource ? 0.05 : ((b.id === focusId && !isWinning) ? 0.024 : 0);
+          b.hoverLift = (b.id === focusId && !isWinning) ? 0.018 : 0;
+          // 来源块用同色系柔和呼吸发光，不再用刺眼的橙色硬高亮
           mat.emissive.setHex(
-            hintMove && hintMove.blockId === b.id ? 0x3d2310 :
-            isGhostSource ? 0x6b3a12 :
-            (b.id === focusId ? 0x1a1511 : 0x000000)
+            hintMove && hintMove.blockId === b.id ? 0x1a1208 :
+            isGhostSource ? def2Emissive(b) : 0x000000
           );
         });
 
@@ -1304,15 +1312,16 @@ const THREE = { ...ThreeModule, OrbitControls };
             if (isHoveredGhost) {
               const link = new THREE.Line(
                 new THREE.BufferGeometry().setFromPoints([startCenter, wCenter]),
-                new THREE.LineBasicMaterial({
-                  color: 0xe67e22,
+                new THREE.LineDashedMaterial({
+                  color: 0xffffff,
+                  dashSize: 0.12,
+                  gapSize: 0.09,
                   transparent: true,
-                  opacity: 0.95,
-                  depthWrite: false,
-                  depthTest: false
+                  opacity: 0.5,
+                  depthWrite: false
                 })
               );
-              link.renderOrder = 998;
+              link.computeLineDistances();
               ghostGroup.add(link);
             }
 
@@ -2126,7 +2135,17 @@ const THREE = { ...ThreeModule, OrbitControls };
           animating = true;
         }
 
+        // 来源块柔和呼吸：发光强度随时间起伏，避免静态硬高亮的刺眼感
+        if (hoveredGhostAction) {
+          const srcBlock = blocks.find(b => b.id === hoveredGhostAction.blockId);
+          if (srcBlock) {
+            const pulse = 0.55 + 0.45 * Math.sin(clock.elapsedTime * 3.2);
+            srcBlock.mesh.material.emissiveIntensity = 0.35 + pulse * 0.35;
+            animating = true;
+          }
+        }
         blocks.forEach(b => {
+          if (b.id !== hoveredGhostAction?.blockId) b.mesh.material.emissiveIntensity = 1;
           if (b.fallDelay > 0 || b.fallOffsetY > 0 || b.hoverLift > 0 ||
               b.dragOffset.lengthSq() > 1e-6 || b.bumpOffset.lengthSq() > 1e-6 ||
               b.exitSlideOffset.lengthSq() > 1e-6) {
