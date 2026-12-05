@@ -2391,7 +2391,7 @@
       return key;
     }
 
-    function solveBitPackedBFS(gridSize, blocksState, exitDef, maxStates = 140000, levelId = "tmp", isGravity = false, timeBudgetMs = 200) {
+    function solveBitPackedBFS(gridSize, blocksState, exitDef, maxStates = 140000, levelId = "tmp", isGravity = false, timeBudgetMs = 200, astarOnly = false, bfsOnly = false) {
       const n = blocksState.length;
       if (n === 0 || n > MAX_ASTAR_BLOCKS) return null;
 
@@ -2561,6 +2561,8 @@
         return null;
       };
 
+      // astarOnly=true 时跳过 BFS，直接进加权 A*
+      if (!astarOnly) {
       // 阶段 1：严格无权 BFS（等权边首次命中必为全局精确最优解）
       const bfsCap = Math.min(maxStates, 120000);
       const bfsVisited = new Map([[startKey, 0]]);
@@ -2579,6 +2581,10 @@
           return res;
         }
       }
+
+      }
+      // bfsOnly=true 时不做 A* 兜底：BFS 触顶即判失败，保证 easy 的 par 一定精确。
+      if (bfsOnly) return null;
 
       // 阶段 2：若超深随机盘面触及 BFS 预算，回退到带时间预算与旧堆条目失效剪枝的加权 A*
       const astarCap = Math.min(maxStates, MAX_ASTAR_STATES);
@@ -2803,21 +2809,28 @@
       }
     }
 
+    // 阶梯走廊：每次尽量换轴，核心每转一次向就多一步。
+    // 直线走廊会被核心一次性滑到底（实测 par 只有 2-3）。
     function cgCarveCorePath(occ, grid, size, from, to, rng) {
-      const axes = [0, 1, 2];
-      for (let i = axes.length - 1; i > 0; i--) {
-        const j = Math.floor(rng() * (i + 1));
-        [axes[i], axes[j]] = [axes[j], axes[i]];
-      }
       const cur = [...from];
       cgMarkCoreVolume(occ, grid, cur, size, -1);
-      for (const axis of axes) {
-        const step = to[axis] > cur[axis] ? 1 : -1;
-        while (cur[axis] !== to[axis]) {
-          cur[axis] += step;
-          cgMarkCoreVolume(occ, grid, cur, size, -1);
-        }
+      let lastAxis = -1;
+      let steps = 0;
+      while ((cur[0] !== to[0] || cur[1] !== to[1] || cur[2] !== to[2]) && steps < 64) {
+        const need = [];
+        if (cur[0] !== to[0]) need.push(0);
+        if (cur[1] !== to[1]) need.push(1);
+        if (cur[2] !== to[2]) need.push(2);
+        if (need.length === 0) break;
+        const fresh = need.filter((a) => a !== lastAxis);
+        const pool = fresh.length > 0 ? fresh : need;
+        const axis = pool[Math.floor(rng() * pool.length)];
+        cur[axis] += to[axis] > cur[axis] ? 1 : -1;
+        cgMarkCoreVolume(occ, grid, cur, size, -1);
+        lastAxis = axis;
+        steps++;
       }
+      return steps;
     }
 
     function cgCountExitBlockers(blocks, exitPos, exitSize) {
@@ -2917,14 +2930,14 @@
     async function generateClassicRandomLevelAsync(difficulty, cleanSeed) {
       const diffLabelMap = { easy: t().diffEasy, medium: t().diffMedium, hard: t().diffHard };
       const params = {
-        easy:   { grids: [[4, 3, 3], [3, 3, 4]], walkSteps: 10, minPar: 4, maxTry: 10, bfsCap: 40000, minCoreMoves: 1, extraPocket: 3 },
-        medium: { grids: [[4, 4, 3], [4, 3, 4]], walkSteps: 10, minPar: 6, maxTry: 8, bfsCap: 50000, minCoreMoves: 2, extraPocket: 3 },
-        hard:   { grids: [[5, 4, 3], [4, 4, 3]], walkSteps: 12, minPar: 8, maxTry: 8, bfsCap: 50000, minCoreMoves: 2, extraPocket: 4 }
+        easy:   { grids: [[4, 3, 3], [3, 3, 4]], walkSteps: 12, minPar: 5, maxTry: 5, bfsCap: 30000, minCoreMoves: 1, extraPocket: 3 },
+        medium: { grids: [[4, 4, 3], [4, 3, 4]], walkSteps: 12, minPar: 8, maxTry: 8, bfsCap: 30000, minCoreMoves: 2, extraPocket: 3 },
+        hard:   { grids: [[4, 4, 3], [5, 4, 3]], walkSteps: 16, minPar: 10, maxTry: 12, bfsCap: 30000, minCoreMoves: 2, extraPocket: 4 }
       }[difficulty];
       const distWeights = {
-        easy: [0.3, 0.3, 0.22, 0.12, 0.04, 0.02],
-        medium: [0.12, 0.2, 0.28, 0.24, 0.12, 0.04],
-        hard: [0.05, 0.1, 0.2, 0.28, 0.22, 0.15]
+        easy: [0.1, 0.22, 0.3, 0.22, 0.1, 0.06],
+        medium: [0.04, 0.1, 0.22, 0.3, 0.22, 0.12],
+        hard: [0.02, 0.05, 0.12, 0.24, 0.3, 0.27]
       }[difficulty];
 
       let bestCandidate = null;
@@ -3083,7 +3096,9 @@
 
         // 6. 先解“走廊全空”的初始盘面，通常很浅，可拿到精确 par。
         const initialBlocks = cgCloneBlocks(blocksList);
-        const initialSol = solveBitPackedBFS(grid, initialBlocks, exitDef, params.bfsCap, "tmp", false, 400);
+        const initialSol = difficulty === "easy"
+          ? solveBitPackedBFS(grid, initialBlocks, exitDef, params.bfsCap, "tmp", false, 1500, false, true)
+          : solveBitPackedBFS(grid, initialBlocks, exitDef, 8000, "tmp", false, 400, true);
 
         const consider = (blocks, sol) => {
           if (!sol || sol.moves.length < 1) return null;
@@ -3110,12 +3125,13 @@
             parIsExact: sol.exact
           };
 
-          if (bandOk && coreOk && parOk) return lvlObj;
+          // 只要 par 达标就收工：距离档位只作为回退排序的参考。
+          if (coreOk && parOk) return lvlObj;
 
           const score =
             (bandOk ? 100 : 0) + (coreOk ? 40 : 0) + (parOk ? 20 : 0) +
-            sol.moves.length * 0.5 + coreTravel * 2 + dist * 2 -
-            Math.abs(dist - targetDist) * 15;
+            sol.moves.length * 3 + coreTravel * 2 + dist * 2 -
+            Math.abs(dist - targetDist) * 8;
           if (score > bestScore) {
             bestScore = score;
             bestCandidate = lvlObj;
@@ -3126,8 +3142,8 @@
         let hit = consider(initialBlocks, initialSol);
         if (hit) return hit;
 
-        // 6b. 低 par 档位做“推障碍堵门”，只接受精确解。
-        if (params.minPar <= 4) {
+        // 6b. easy 做“推障碍堵门”，只接受精确解。
+        if (difficulty === "easy") {
           const pushedBlocks = cgCloneBlocks(initialBlocks);
           for (let k = 0; k < 2; k++) {
             if (cgPushBlockersIntoExit(pushedBlocks, grid, exitPos, coreSize, 1, rng) === 0) break;
@@ -3138,10 +3154,8 @@
           }
         }
 
-        if (difficulty === "easy") {
-          if (bestCandidate) return bestCandidate;
-          continue;
-        }
+        // easy 仍要把所有尝试跑完，否则会一直停在“核心直冲出口”的浅解上。
+        if (difficulty === "easy") continue;
 
         // 7. 短程反向漫步：少量搅动，避免解深度爆炸。
         const allDirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -3218,7 +3232,7 @@
 
         // 8. 深盘面交给加权 A* 快速拿可行解；par 标记为参考值。
         for (const snap of snapshots.slice(0, 2)) {
-          const sol = solveBitPackedBFS(grid, snap.blocks, exitDef, 15000, "tmp", false, 150);
+          const sol = solveBitPackedBFS(grid, snap.blocks, exitDef, 10000, "tmp", false, 150, true);
           hit = consider(snap.blocks, sol);
           if (hit) return hit;
         }

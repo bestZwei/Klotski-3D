@@ -66,10 +66,10 @@ const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
       [4, 3, 3],
       [3, 3, 4]
     ],
-    walkSteps: 10,
-    minPar: 4,
-    maxTry: 10,
-    bfsCap: 40000,
+    walkSteps: 12,
+    minPar: 5,
+    maxTry: 5,
+    bfsCap: 30000,
     minCoreMoves: 1,
     extraPocket: 3
   },
@@ -78,22 +78,22 @@ const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
       [4, 4, 3],
       [4, 3, 4]
     ],
-    walkSteps: 10,
-    minPar: 6,
+    walkSteps: 12,
+    minPar: 8,
     maxTry: 8,
-    bfsCap: 50000,
+    bfsCap: 30000,
     minCoreMoves: 2,
     extraPocket: 3
   },
   hard: {
     grids: [
-      [5, 4, 3],
-      [4, 4, 3]
+      [4, 4, 3],
+      [5, 4, 3]
     ],
-    walkSteps: 12,
-    minPar: 8,
-    maxTry: 8,
-    bfsCap: 50000,
+    walkSteps: 16,
+    minPar: 10,
+    maxTry: 12,
+    bfsCap: 30000,
     minCoreMoves: 2,
     extraPocket: 4
   }
@@ -104,9 +104,9 @@ const CLASSIC_PARAMS: Record<Difficulty, ClassicParams> = {
  * 同一难度内同时保留近距、中距、远距，避免所有局都贴在门口。
  */
 const CLASSIC_DIST_WEIGHTS: Record<Difficulty, readonly number[]> = {
-  easy: [0.3, 0.3, 0.22, 0.12, 0.04, 0.02],
-  medium: [0.12, 0.2, 0.28, 0.24, 0.12, 0.04],
-  hard: [0.05, 0.1, 0.2, 0.28, 0.22, 0.15]
+  easy: [0.1, 0.22, 0.3, 0.22, 0.1, 0.06],
+  medium: [0.04, 0.1, 0.22, 0.3, 0.22, 0.12],
+  hard: [0.02, 0.05, 0.12, 0.24, 0.3, 0.27]
 };
 
 interface GravityParams {
@@ -190,7 +190,12 @@ function markCoreVolume(occ: Int8Array, grid: Vec3, pos: Vec3, size: Vec3, value
   }
 }
 
-/** 沿随机轴序把核心从 from 移到 to，沿途核心体积全部标记为空腔，保证路径真实可行。 */
+/**
+ * 把核心从 from 移到 to 并沿途雕出空腔，返回步数。
+ *
+ * 走"阶梯"而不是逐轴直线：每次尽量换轴，核心每转一次向就多一步。
+ * 直线走廊会被核心一次性滑到底（实测 par 只有 2-3），阶梯能把基础 par 拉到距离值。
+ */
 function carveCorePath(
   occ: Int8Array,
   grid: Vec3,
@@ -198,21 +203,26 @@ function carveCorePath(
   from: Vec3,
   to: Vec3,
   rng: () => number
-): void {
-  const axes = [0, 1, 2];
-  for (let i = axes.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [axes[i], axes[j]] = [axes[j], axes[i]];
-  }
+): number {
   const cur: Vec3 = [...from];
   markCoreVolume(occ, grid, cur, size, -1);
-  for (const axis of axes) {
-    const step = to[axis] > cur[axis] ? 1 : -1;
-    while (cur[axis] !== to[axis]) {
-      cur[axis] += step;
-      markCoreVolume(occ, grid, cur, size, -1);
-    }
+  let lastAxis = -1;
+  let steps = 0;
+  while ((cur[0] !== to[0] || cur[1] !== to[1] || cur[2] !== to[2]) && steps < 64) {
+    const need: number[] = [];
+    if (cur[0] !== to[0]) need.push(0);
+    if (cur[1] !== to[1]) need.push(1);
+    if (cur[2] !== to[2]) need.push(2);
+    if (need.length === 0) break;
+    const fresh = need.filter((a) => a !== lastAxis);
+    const pool = fresh.length > 0 ? fresh : need;
+    const axis = pool[Math.floor(rng() * pool.length)];
+    cur[axis] += to[axis] > cur[axis] ? 1 : -1;
+    markCoreVolume(occ, grid, cur, size, -1);
+    lastAxis = axis;
+    steps++;
   }
+  return steps;
 }
 
 function countExitBlockers(blocks: readonly BlockDef[], exitPos: Vec3, exitSize: Vec3): number {
@@ -543,15 +553,26 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
       });
     }
 
-    // 6. 先解一次“走廊全空”的初始盘面：它一定可解且通常很浅，可快速拿到精确 par。
+    // 6. 先解一次初始盘面：走廊本身是通的，只要出口的块能清掉就可解，可快速拿到精确 par。
     const initialBlocks = cloneBlocks(blocksList);
-    const initialSol = solve(grid, initialBlocks, exitDef, {
-      maxStates: params.bfsCap,
-      levelId: "tmp",
-      isGravity: false,
-      noDeadline: true,
-      bfsOnly: true
-    });
+    // easy 必须是精确 par，走 BFS；medium/hard 的 par 本来就是参考值，
+    // 阶梯走廊会让 BFS 状态空间爆掉，直接用 A* 快速拿解。
+    const initialSol =
+      difficulty === "easy"
+        ? solve(grid, initialBlocks, exitDef, {
+            maxStates: params.bfsCap,
+            levelId: "tmp",
+            isGravity: false,
+            noDeadline: true,
+            bfsOnly: true
+          })
+        : solve(grid, initialBlocks, exitDef, {
+            maxStates: 8000,
+            levelId: "tmp",
+            isGravity: false,
+            noDeadline: true,
+            astarOnly: true
+          });
 
     const consider = (blocks: BlockDef[], sol: SolveResult | null): Level | null => {
       if (!sol || sol.moves.length < 1) return null;
@@ -577,16 +598,17 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
         parIsExact: sol.exact
       };
 
-      if (bandOk && coreOk && parOk) return level;
+      // 只要 par 达标就收工：距离档位只作为回退排序的参考，不再是硬条件。
+      if (coreOk && parOk) return level;
 
       const score =
         (bandOk ? 100 : 0) +
         (coreOk ? 40 : 0) +
         (parOk ? 20 : 0) +
-        sol.moves.length * 0.5 +
+        sol.moves.length * 3 +
         coreTravel * 2 +
         dist * 2 -
-        Math.abs(dist - targetDist) * 15;
+        Math.abs(dist - targetDist) * 8;
       if (score > bestScore) {
         bestScore = score;
         bestCandidate = level;
@@ -598,7 +620,7 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
     if (exactHit) return exactHit;
 
     // 6b. 浅层加难：只对低 par 档位做“推障碍堵门”，保持精确 BFS 可校准。
-    if (params.minPar <= 4) {
+    if (difficulty === "easy") {
       const pushedBlocks = cloneBlocks(initialBlocks);
       for (let k = 0; k < 2; k++) {
         if (pushBlockersIntoExit(pushedBlocks, grid, exitPos, coreSize, 1, rng) === 0) break;
@@ -615,10 +637,8 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
     }
 
     // easy 档位只走精确 BFS：宁可 par 低一点，也不引入参考 par。
-    if (difficulty === "easy") {
-      if (bestCandidate) return bestCandidate;
-      continue;
-    }
+    // 但仍要把所有尝试都跑完，否则会一直停在"核心直冲出口"的浅解上。
+    if (difficulty === "easy") continue;
 
     // 7. 短程反向漫步：只做少量搅动，避免解深度爆炸；深盘面交给 A* 快速拿可行解。
     const allDirs: Vec3[] = [
@@ -719,10 +739,10 @@ export function generateClassicLevel(difficulty: Difficulty, seed: string): Leve
     }
 
     // 8. 深盘面用 A* 快速拿可行解；par 标记为参考值，由 UI 的“参考”标签承接。
-    for (const snap of snapshots.slice(0, 2)) {
+    for (const snap of snapshots.slice(0, 1)) {
       if (findOverlap(snap.blocks)) continue;
       const sol = solve(grid, snap.blocks, exitDef, {
-        maxStates: 15000,
+        maxStates: 10000,
         levelId: "tmp",
         isGravity: false,
         noDeadline: true,
