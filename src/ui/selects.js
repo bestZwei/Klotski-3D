@@ -34,8 +34,11 @@ export function refreshStyledSelect(id) {
     btn.setAttribute("aria-selected", i === native.selectedIndex ? "true" : "false");
     btn.textContent = opts[i].textContent;
     btn.addEventListener("click", () => {
+      // 只有真的换了选项才派发 change。原生 select 点同一项本来就不触发 change，
+      // 但这里无条件 dispatch，导致「再点一次当前难度」会静默重开一局、丢掉当前盘面。
+      const changed = i !== native.selectedIndex;
       native.selectedIndex = i;
-      native.dispatchEvent(new Event("change", { bubbles: true }));
+      if (changed) native.dispatchEvent(new Event("change", { bubbles: true }));
       closeStyledSelect();
       face.focus();
     });

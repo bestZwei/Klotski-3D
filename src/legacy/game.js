@@ -4,7 +4,7 @@ import * as ThreeModule from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { normalizeSeed } from "../core/generator";
 import { solve as solveCore } from "../core/solver";
-import { solveAsync } from "../worker/solver-client";
+import { solveAsyncDetailed } from "../worker/solver-client";
 import { generateAsync } from "../worker/generator-client";
 import { closeStyledSelect, refreshStyledSelect, isSelectOpen } from "../ui/selects";
 import { createScene } from "../ui/scene";
@@ -16,6 +16,8 @@ import {
   clearGroupSafely
 } from "../ui/geometry";
 import { STORAGE_KEY_PREFIX, safeGet, safeSet } from "../ui/storage";
+import { computeStars, formatTime } from "../ui/scoring";
+import { matchTutorialProgress } from "../ui/tutorial";
 import { I18N } from "../ui/i18n";
 import { TactileAudio } from "../ui/audio";
 import { CLASSIC_LEVELS, GRAVITY_LEVELS, C01_PATH, G01_PATH } from "../core/levels.generated";
@@ -160,6 +162,14 @@ const THREE = { ...ThreeModule, OrbitControls };
       let elapsedSeconds = 0;
       let timerRunning = false;
 
+      // 通关动画用的延时任务必须可取消：赢后立刻点「重置」，
+      // 没取消的弹窗会盖在新盘面上，玩家会以为重置失效了。
+      let winTimers = [];
+      function clearWinTimers() {
+        winTimers.forEach(clearTimeout);
+        winTimers = [];
+      }
+
       let tutorialActive = false;
       let tutorialTrace = [];
       let selectedId = null;
@@ -199,20 +209,24 @@ const THREE = { ...ThreeModule, OrbitControls };
           : (isGravityMode() ? d.defaultTipGravity : d.defaultTipClassic);
       };
 
+      // 调试入口只在开发构建里存在：生产包里 URL 上挂 ?debug-win / ?cam-scale 不再有任何效果。
+      const IS_DEV_BUILD = Boolean(import.meta.env && import.meta.env.DEV);
+
       function getResponsiveCameraScale() {
         const aspect = window.innerWidth / Math.max(1, window.innerHeight);
         // 竖屏缩放：以 375x667（aspect≈0.56）实测 sc≈1.05 为满宽基准，
         // 更窄的屏幕按比例拉远防裁切；接近正方形时不缩放。sc 乘在相机距离上（越大越远）。
         const base = aspect < 0.85 ? Math.min(1.55, Math.max(1.0, 0.59 / aspect)) : 1.0;
+        if (!IS_DEV_BUILD) return base;
         // 走查调参钩子：?cam-scale=1.1 覆盖竖屏缩放，便于实证校准
         const override = Number(new URLSearchParams(window.location.search).get("cam-scale"));
         return Number.isFinite(override) && override > 0.3 && override < 3 ? override : base;
       }
 
-      function formatTime(sec) {
-        const m = Math.floor(sec / 60);
-        const s = sec % 60;
-        return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      /** 关卡基准缩放：与视口方向无关的部分单独抽出来，resize 时好复用。 */
+      function getBaseCameraScale() {
+        const maxDim = Math.max(gridSize[0], gridSize[1], gridSize[2]);
+        return Math.max(0.88, maxDim / 3.2) * getResponsiveCameraScale();
       }
 
       setInterval(() => {
@@ -247,34 +261,25 @@ const THREE = { ...ThreeModule, OrbitControls };
         const pathTable = activeLevel.tutorialType === "c01"
           ? C01_PATH
           : (activeLevel.tutorialType === "g01" ? G01_PATH : null);
-        if (!pathTable) {
+        // 比对逻辑抽到 ui/tutorial.ts，单测覆盖「前缀不一致/走完/下一步」三种结局。
+        const progress = matchTutorialProgress(tutorialTrace, pathTable);
+        if (progress.kind === "missing" || progress.kind === "complete") {
           exitStaticTutorial(false);
           return false;
         }
-
-        const stepIdx = tutorialTrace.length;
-        if (stepIdx >= pathTable.length) {
-          exitStaticTutorial(false);
-          return false;
-        }
-
-        // 已执行的每一步都必须与教学路径前缀完全一致
-        const onTrack = tutorialTrace.every((m, i) => {
-          const exp = pathTable[i];
-          return m.blockId === exp.blockId &&
-            m.dir[0] === exp.dir[0] && m.dir[1] === exp.dir[1] && m.dir[2] === exp.dir[2] &&
-            m.steps === exp.steps;
-        });
-        if (!onTrack) {
+        if (progress.kind === "offtrack") {
           exitStaticTutorial(true);
           return false;
         }
 
-        const expected = pathTable[stepIdx];
+        const stepIdx = progress.index;
+        const expected = progress.step;
         const stepAction = { blockId: expected.blockId, dir: expected.dir, steps: expected.steps };
         if (autoHighlight) {
           hintMove = stepAction;
-          if (!selectedId) selectedId = expected.blockId;
+          // 选中态必须跟着提示走。以前只在「没有选中块」时才同步，
+          // 结果提示第 2 步时按方向键移动的仍是上一块，教学会在没有任何提示的情况下脱轨。
+          selectedId = expected.blockId;
         }
         const dict = t();
         const modeTag = activeLevel.tutorialType === "c01" ? dict.tutClassicTag : dict.tutGravityTag;
@@ -563,9 +568,14 @@ const THREE = { ...ThreeModule, OrbitControls };
           roughness: 0.52,
           metalness: 0.02
         });
-        const frame = new THREE.Mesh(createZebraFrameGeometry(openW, openH), frameMat);
+        // 3 格宽的盘面上开 2×2 的门，默认 0.055 的边框几乎糊满整面墙，
+        // 和提示幽灵叠在一起很难分辨。开口占盘面比例大时收窄边框，让它读起来还是「门框」。
+        const faceSpan = dirVec.x !== 0 ? GZ : GX;
+        const openRatio = openW / Math.max(1, faceSpan);
+        const barW = openRatio > 0.6 ? 0.038 : 0.055;
+        const frame = new THREE.Mesh(createZebraFrameGeometry(openW, openH, barW), frameMat);
         // 让门框中心落在出口格外沿：局部 +Z 已对准 dir，框面略向外偏移。
-        frame.position.z = 0.055;
+        frame.position.z = openRatio > 0.6 ? 0.075 : 0.055;
         archGroup.add(frame);
         boardGroup.add(archGroup);
         refs.archGroup = archGroup;
@@ -648,6 +658,99 @@ const THREE = { ...ThreeModule, OrbitControls };
         const best = safeGet(`${STORAGE_KEY_PREFIX}${gameMode}_best_${activeLevel.id}`);
         document.getElementById("stat-best").textContent = best || "--";
         document.getElementById("btn-undo").disabled = history.length === 0;
+        saveProgress();
+      }
+
+      /**
+       * 进度续玩：以前刷新就回到 c_01，只持久化最佳步数。
+       * 这里把当前关卡、步数、计时、全部方块坐标和撤销栈一起存下来，
+       * 刷新/切回标签页后能接着玩；随机关与教学关不存（前者不跨会话，后者要从头教）。
+       */
+      const progressKey = () => `${STORAGE_KEY_PREFIX}progress_${gameMode}`;
+      const MAX_SAVED_HISTORY = 120;
+      let suppressProgressSave = false;
+
+      function saveProgress() {
+        if (suppressProgressSave || isGenerating || isWinning) return;
+        if (!activeLevel || activeLevel.isRandom || activeLevel.tutorialType) return;
+        if (moveCount <= 0) {
+          safeSet(progressKey(), "");
+          return;
+        }
+        const positions = {};
+        for (const b of blocks) positions[b.id] = [...b.pos];
+        const trimmed = history.length > MAX_SAVED_HISTORY ? history.slice(-MAX_SAVED_HISTORY) : history;
+        safeSet(progressKey(), JSON.stringify({
+          levelId: activeLevel.id,
+          moves: moveCount,
+          seconds: elapsedSeconds,
+          positions,
+          history: trimmed
+        }));
+      }
+
+      function restoreProgress() {
+        const raw = safeGet(progressKey());
+        if (!raw) return false;
+        let data = null;
+        try {
+          data = JSON.parse(raw);
+        } catch (_) {
+          return false;
+        }
+        if (!data || !data.levelId || !data.positions || !data.moves) return false;
+        const pool = getLevelPool();
+        const idx = pool.findIndex(l => l.id === data.levelId);
+        if (idx < 0) return false;
+        const lvl = pool[idx];
+        if (lvl.tutorialType) return false;
+
+        suppressProgressSave = true;
+        loadLevelData(lvl, idx);
+        let applied = 0;
+        for (const b of blocks) {
+          const p = data.positions[b.id];
+          if (!Array.isArray(p) || p.length !== 3) continue;
+          const pos = p.map(Number);
+          // 坐标必须是整数且完整落在盘面内；否则会把方块摆到墙外/半格上。
+          const inBounds = pos.every((v, axis) =>
+            Number.isInteger(v) && v >= 0 && v + b.size[axis] <= gridSize[axis]
+          );
+          if (!inBounds) continue;
+          b.pos = pos;
+          applied++;
+        }
+        // 方块增删（关卡版本变化）或坐标损坏：回退到关卡默认盘面，不拿半截存档续玩。
+        const sane = applied === blocks.length && !blocks.some((a, i) =>
+          blocks.some((b, j) => j > i &&
+            a.pos[0] < b.pos[0] + b.size[0] && b.pos[0] < a.pos[0] + a.size[0] &&
+            a.pos[1] < b.pos[1] + b.size[1] && b.pos[1] < a.pos[1] + a.size[1] &&
+            a.pos[2] < b.pos[2] + b.size[2] && b.pos[2] < a.pos[2] + a.size[2]
+          )
+        );
+        if (!sane) {
+          loadLevelData(lvl, idx);
+          suppressProgressSave = false;
+          return false;
+        }
+        suppressProgressSave = false;
+
+        history = Array.isArray(data.history)
+          ? data.history
+              .filter(h => Array.isArray(h))
+              .map(h => h
+                .filter(it => it && typeof it.id === "string" && Array.isArray(it.pos) && it.pos.length === 3)
+                .map(it => ({ id: it.id, pos: it.pos.map(Number) })))
+              .filter(h => h.length > 0)
+          : [];
+        moveCount = Number(data.moves) || 0;
+        elapsedSeconds = Math.max(0, Number(data.seconds) || 0);
+        document.getElementById("stat-timer").textContent = formatTime(elapsedSeconds);
+        assertNoBlockOverlap(`restore:${lvl.id}`, blocks);
+        updateStatsUI();
+        refreshVisualGuides();
+        showToast(t().resumed, 2400);
+        return true;
       }
 
       function applyCameraPreset(view) {
@@ -772,6 +875,7 @@ const THREE = { ...ThreeModule, OrbitControls };
       }
 
       function loadLevelData(lvl, builtInIdx = -1) {
+        clearWinTimers();
         activeLevel = lvl;
         currentLevelIdx = builtInIdx;
         gridSize = [...lvl.grid];
@@ -874,8 +978,8 @@ const THREE = { ...ThreeModule, OrbitControls };
         controls.maxPolarAngle = isGravityMode() ? Math.PI * 0.50 : Math.PI * 0.90;
 
         const cy = gridSize[1] / 2;
-        const maxDim = Math.max(gridSize[0], gridSize[1], gridSize[2]);
-        const sc = Math.max(0.88, maxDim / 3.2) * getResponsiveCameraScale();
+        const sc = getBaseCameraScale();
+        lastCameraScale = sc;
         camera.position.set(7.1 * sc, 6.2 * sc, 8.3 * sc);
         controls.target.set(0, cy, 0);
         targetCameraPos = null;
@@ -885,13 +989,17 @@ const THREE = { ...ThreeModule, OrbitControls };
         });
         controls.update();
 
-        if (!lvl.precomputedPar || (lvl.isRandom && lvl.parIsExact === false)) {
-          // 旧版本随机关可能把打乱步数写成 par；载入时用更大预算重算，能精确则纠正
+        // 随机关的 par 由生成器在同一份状态上算出，载入时不需要再解一遍。
+        // 这里原来会同步跑一次 solveCore(180k 状态 / 400ms 墙钟)，实测经典 medium/hard
+        // 会卡住主线程 640–700ms，正好卡在「已生成」提示弹出的瞬间；而墙钟预算
+        // 在慢设备上会退化成加权 A*，同一 seed 的 par 还可能和生成器给的不一致。
+        // 现在只为「旧数据里缺 par 的内置关卡」保留一次兜底，随机关直接跳过。
+        if (!lvl.isRandom && !lvl.precomputedPar) {
           const sol = solveCore(gridSize, blocks, exitDef, {
-            maxStates: 180000,
+            maxStates: 60000,
             levelId: lvl.id,
             isGravity: isGravityMode(),
-            timeBudgetMs: 400
+            noDeadline: true
           });
           if (sol) {
             lvl.precomputedPar = sol.moves.length;
@@ -920,8 +1028,15 @@ const THREE = { ...ThreeModule, OrbitControls };
         loadLevelData(pool[idx] || pool[0], idx);
       }
 
+      // 生成期间再次点「随机/难度」时记下来，等这一局出完再补一次：
+      // 以前是直接 return，难度存了但盘面没变，UI 和棋盘对不上。
+      let pendingRandomSeed = null;
+
       async function triggerRandomLevel(customSeed = "") {
-        if (isGenerating) return;
+        if (isGenerating) {
+          pendingRandomSeed = customSeed;
+          return;
+        }
         isGenerating = true;
         const btnRand = document.getElementById("btn-random");
         btnRand.disabled = true;
@@ -942,11 +1057,18 @@ const THREE = { ...ThreeModule, OrbitControls };
 
         if (!lvl) {
           showToast(t().genFail, 3200, "warn");
+          pendingRandomSeed = null;
           return;
         }
 
         loadLevelData(lvl, -1);
         showToast(t().genSuccess(isGravityMode(), lvl.seed, dtMs, lvl.precomputedPar, lvl.parIsExact !== false), 3000);
+
+        if (pendingRandomSeed !== null) {
+          const nextSeed = pendingRandomSeed;
+          pendingRandomSeed = null;
+          triggerRandomLevel(nextSeed);
+        }
       }
 
       /**
@@ -998,6 +1120,8 @@ const THREE = { ...ThreeModule, OrbitControls };
         if (!canMoveOffset(block, dir, effectiveSteps)) {
           audio.playBump();
           block.bumpOffset.set(dir[0] * 0.15, dir[1] * 0.15, dir[2] * 0.15);
+          // 点击被卡住的方块会提示，方向键却只有音效和抖动——两条路径给同一份反馈。
+          showToast(t().warnDirBlocked, 1800, "warn");
           return null;
         }
 
@@ -1050,12 +1174,15 @@ const THREE = { ...ThreeModule, OrbitControls };
           refreshVisualGuides();
 
           const winDelay = maxFallCells > 0 ? Math.round(160 + Math.sqrt(maxFallCells) * 300) : 0;
-          setTimeout(() => {
+          clearWinTimers();
+          winTimers.push(setTimeout(() => {
             const slideDist = (exitDef.dir[0] !== 0 ? exitDef.size[0] : exitDef.size[2]) * 0.5 + 0.85;
             coreBlk.exitSlideOffset.set(exitDef.dir[0] * slideDist, exitDef.dir[1] * slideDist, exitDef.dir[2] * slideDist);
             const origin = gridToWorld(coreBlk.pos, coreBlk.size).add(coreBlk.exitSlideOffset);
             spawnCelebrationParticles(origin);
-          }, winDelay);
+          }, winDelay));
+
+          safeSet(progressKey(), "");
 
           const storageKey = `${STORAGE_KEY_PREFIX}${gameMode}_best_${activeLevel.id}`;
           const prevBest = safeGet(storageKey);
@@ -1065,17 +1192,11 @@ const THREE = { ...ThreeModule, OrbitControls };
             updateStatsUI();
           }
 
-          setTimeout(() => {
+          winTimers.push(setTimeout(() => {
             audio.playWin();
             const dict = t();
             const par = Number(activeLevel.precomputedPar);
-            const fallbackBase = Math.max(5, Math.round((gridSize[0] * gridSize[1] * gridSize[2]) * 0.25));
-            const refPar = par > 0 ? par : fallbackBase;
-            const twoStarCap = Math.ceil(refPar * 1.35) + 1;
-
-            let stars = "★★★";
-            if (moveCount > twoStarCap) stars = "★";
-            else if (moveCount > refPar) stars = "★★";
+            const stars = computeStars(moveCount, par, gridSize[0] * gridSize[1] * gridSize[2]);
 
             document.getElementById("win-stars").textContent = stars;
             document.getElementById("win-moves").textContent = `${moveCount}${dict.stepUnit}`;
@@ -1099,7 +1220,7 @@ const THREE = { ...ThreeModule, OrbitControls };
 
             document.getElementById("win-modal").classList.add("open");
             document.getElementById("btn-next-level").focus();
-          }, 460 + winDelay);
+          }, 460 + winDelay));
 
           return { moved: true, hadDrops: Boolean(drops && drops.size > 0) };
         }
@@ -1282,7 +1403,7 @@ const THREE = { ...ThreeModule, OrbitControls };
                   dashSize: 0.08,
                   gapSize: 0.06,
                   transparent: true,
-                  opacity: activeHL ? 0.5 : 0.24,
+                  opacity: activeHL ? 0.62 : 0.34,
                   depthWrite: false
                 })
               );
@@ -1301,7 +1422,8 @@ const THREE = { ...ThreeModule, OrbitControls };
               new THREE.MeshBasicMaterial({
                 color: isHint ? 0xe67e22 : (isGravityMode() ? 0xd97724 : 0x3b8264),
                 transparent: true,
-                opacity: activeHL ? 0.15 : (step === 1 ? 0.08 : 0.04),
+                // 文案就叫玩家「点绿色虚影」，太淡等于没画：浅色主题下 0.08 几乎看不见。
+                opacity: activeHL ? 0.28 : (step === 1 ? 0.16 : 0.08),
                 depthWrite: false
               })
             );
@@ -1314,7 +1436,7 @@ const THREE = { ...ThreeModule, OrbitControls };
               new THREE.LineBasicMaterial({
                 color: isHint ? 0xd35400 : (isGravityMode() ? 0xd97724 : 0x2f7a5b),
                 transparent: true,
-                opacity: activeHL ? 0.32 : (step === 1 ? 0.20 : 0.10),
+                opacity: activeHL ? 0.62 : (step === 1 ? 0.42 : 0.22),
                 depthWrite: false
               })
             );
@@ -1434,11 +1556,18 @@ const THREE = { ...ThreeModule, OrbitControls };
         const hit = getHitBlock();
         if (hit) {
           if (targetExplodeFactor > 0.01) setExplodeFactor(0);
+          selectedId = hit.id;
+          // 完全卡死的方块本来也拖不动，就别抢指针：让 OrbitControls 照常旋转。
+          // 密盘面上大半屏幕都是方块，手机上很难找到能拖视角的空隙。
+          if (getValidDirections(hit).length === 0) {
+            refreshVisualGuides();
+            showToast(t().warnBlocked, 1800, "warn");
+            return;
+          }
           controls.enabled = false;
           if (renderer.domElement.setPointerCapture) {
             try { renderer.domElement.setPointerCapture(e.pointerId); } catch (_) {}
           }
-          selectedId = hit.id;
           dragState = {
             block: hit,
             pointerId: e.pointerId,
@@ -1583,22 +1712,9 @@ const THREE = { ...ThreeModule, OrbitControls };
 
         if (moved && activeDir && targetSteps > 0) {
           executeMove(block, activeDir, targetSteps);
-        } else if (!moved) {
-          const dirs = getValidDirections(block);
-          if (dirs.length === 1) {
-            const dir = dirs[0];
-            let steps = 1;
-            if (!isGravityMode()) {
-              const cap = Math.max(gridSize[0], gridSize[1], gridSize[2]) - 1;
-              while (steps < cap && canMoveOffset(block, dir, steps + 1)) steps++;
-            }
-            executeMove(block, dir, steps);
-          } else if (dirs.length === 0) {
-            audio.playBump();
-            block.bumpOffset.set(0, 0.08, 0);
-            showToast(t().warnBlocked, 2000, "warn");
-          }
         }
+        // 单击只负责「选中」：以前只有一个合法方向时会顺手滑到底，
+        // 想选块却被扣掉一步，直接拉低星级。要移动就点绿色虚影或拖拽。
         refreshVisualGuides();
       }
 
@@ -1925,7 +2041,11 @@ const THREE = { ...ThreeModule, OrbitControls };
       document.querySelectorAll("#mode-switch .mode-btn").forEach(btn => {
         btn.addEventListener("click", () => {
           const nextMode = btn.dataset.mode;
-          if (nextMode === gameMode || isGenerating) return;
+          if (nextMode === gameMode) return;
+          if (isGenerating) {
+            showToast(t().generating, 1600);
+            return;
+          }
           gameMode = nextMode;
           document.querySelectorAll("#mode-switch .mode-btn").forEach(b => {
             const isAct = b.dataset.mode === gameMode;
@@ -1942,8 +2062,8 @@ const THREE = { ...ThreeModule, OrbitControls };
         loadBuiltInLevel(Number(e.target.value));
       });
 
-      // 走查钩子：?debug-win 直接打开通关结算弹窗（不影响正常流程）
-      if (new URLSearchParams(window.location.search).has("debug-win")) {
+      // 走查钩子：?debug-win 直接打开通关结算弹窗（只在开发构建里生效）
+      if (IS_DEV_BUILD && new URLSearchParams(window.location.search).has("debug-win")) {
         window.setTimeout(() => {
           const dict = t();
           const par = Number(activeLevel.precomputedPar) || 4;
@@ -2050,7 +2170,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         btnHint.disabled = true;
         try {
           // 求解放到 Worker，主线程不再被 600ms 的同步搜索阻塞
-          const sol = await solveAsync(gridSize, blocks, exitDef, {
+          const { result: sol, status } = await solveAsyncDetailed(gridSize, blocks, exitDef, {
             maxStates: 180000,
             levelId,
             isGravity: isGravityMode(),
@@ -2062,6 +2182,9 @@ const THREE = { ...ThreeModule, OrbitControls };
             selectedId = hintMove.blockId;
             refreshVisualGuides();
             showToast(t().hintFound(sol.moves.length, sol.exact), 2800);
+          } else if (status === "exhausted") {
+            // 搜索空间已穷尽：这是真的无解，叫玩家「再等等」只会让人反复试错。
+            showToast(t().hintUnsolvable, 3200, "warn");
           } else {
             showToast(t().hintDeep, 2200, "warn");
           }
@@ -2169,10 +2292,25 @@ const THREE = { ...ThreeModule, OrbitControls };
         }
       });
 
+      // 视口横竖切换会改变 getResponsiveCameraScale，但相机距离只在载入关卡时算过一次，
+      // 于是手机横竖屏一转，构图比例就不对了。这里保留玩家当前的观察角度，只重算距离。
+      let lastCameraScale = 0;
+      function rescaleCameraToViewport() {
+        const next = getBaseCameraScale();
+        if (Math.abs(next - lastCameraScale) < 0.01) return;
+        lastCameraScale = next;
+        const offset = camera.position.clone().sub(controls.target);
+        if (offset.lengthSq() < 1e-6) return;
+        offset.setLength(new THREE.Vector3(7.1, 6.2, 8.3).length() * next);
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+      }
+
       window.addEventListener("resize", () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
+        rescaleCameraToViewport();
         applyDrawerViewOffset(settingsOpen);
         needsRender = true;
       });
@@ -2291,7 +2429,7 @@ const THREE = { ...ThreeModule, OrbitControls };
         syncSoundIconUI();
         document.getElementById("btn-xray").classList.toggle("active", xrayMode);
         applyLanguageUI();
-        loadBuiltInLevel(0);
+        if (!restoreProgress()) loadBuiltInLevel(0);
         animate();
       };
     }

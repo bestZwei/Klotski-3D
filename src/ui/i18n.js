@@ -65,6 +65,7 @@ export const I18N = {
       ["旋转 / 缩放视角", "拖动空白处 / 滚轮"],
       ["撤销 / 重置 / 提示", "Z / R / H"],
       ["切换选中方块", "[ / ]"],
+      ["上下移动（经典）", "Q / E"],
       ["透视 / 复位视角", "X / 空格"],
       ["单格微调（经典）", "Shift + 方向键"],
       ["分层过滤", "1 – 5"]
@@ -108,12 +109,15 @@ export const I18N = {
       `已载入${isGrav ? "重力" : "经典"}随机局 #${seed} · ${exact ? "最优" : "参考"} ${par || "--"} 步`,
     warnGravVertical: "重力模式只能水平移动，先抽走下方支撑",
     warnBlocked: "该方块被完全卡住，先移开周围方块",
+    warnDirBlocked: "这个方向走不通，换个方向或先移开挡路的方块",
     gravDropCore: "重力下落：目标方块已下沉",
     gravDropOthers: (cnt) => `重力下落：${cnt} 个方块下沉`,
     hintFound: (steps, exact) => `提示：${exact ? "最优还需" : "参考约需"} ${steps} 步，橙色为落点`,
     hintDeep: "搜索太深，先撤销几步再试",
+    hintUnsolvable: "这个局面已经无解了，按 Z 撤销几步回到可解状态",
     selectedBlock: (name) => `已选中 ${name} · 方向键移动`,
     copiedToast: (seed) => `已复制种子 #${seed}`,
+    resumed: "已回到上次的进度",
     randLevelTitle: (isGrav, diff, seed) =>
       `${isGrav ? "重力" : "经典"}随机 · ${diff.replace("随机 · ", "")} #${seed}`,
     tutStepMsg: (modeLabel, stepIdx, total, blockName, dirText, steps) =>
@@ -217,6 +221,7 @@ export const I18N = {
       ["Orbit / Zoom", "Drag empty space / Scroll"],
       ["Undo / Reset / Hint", "Z / R / H"],
       ["Cycle selected block", "[ / ]"],
+      ["Move up / down (classic)", "Q / E"],
       ["X-Ray / Reset view", "X / Space"],
       ["Fine adjust (classic)", "Shift + Arrow"],
       ["Layer filter", "1 – 5"]
@@ -260,13 +265,16 @@ export const I18N = {
       `Random ${isGrav ? "gravity" : "classic"} #${seed} · ${exact ? "optimal" : "ref."} ${par || "--"} moves`,
     warnGravVertical: "Gravity mode is horizontal only. Pull out the support below first.",
     warnBlocked: "This block is fully blocked. Clear nearby blocks first.",
+    warnDirBlocked: "That direction is blocked. Try another way or clear the blocker first.",
     gravDropCore: "Gravity: the target block dropped",
     gravDropOthers: (cnt) => `Gravity: ${cnt} block${cnt > 1 ? "s" : ""} dropped`,
     hintFound: (steps, exact) =>
       `Hint: ${exact ? "optimal" : "ref."} ${steps} ${steps > 1 ? "moves" : "move"} left · amber = landing`,
     hintDeep: "Search too deep. Undo a few moves and retry.",
+    hintUnsolvable: "This position is unsolvable now. Press Z to undo back to a solvable one.",
     selectedBlock: (name) => `Selected ${name} · arrows to move`,
     copiedToast: (seed) => `Copied seed #${seed}`,
+    resumed: "Resumed where you left off",
     randLevelTitle: (isGrav, diff, seed) =>
       `${isGrav ? "Gravity" : "Classic"} random · ${diff.replace("Random · ", "")} #${seed}`,
     tutStepMsg: (modeLabel, stepIdx, total, blockName, dirText, steps) =>

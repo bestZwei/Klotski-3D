@@ -1,9 +1,14 @@
-import { solve } from "../core/solver";
+import { getLastSolveStatus, solve, type SolveStatus } from "../core/solver";
 import type { BlockDef, ExitDef, SolveOptions, SolveResult, Vec3 } from "../core/types";
 import type { SolveRequest, SolveResponse } from "./protocol";
 
+export interface SolveOutcome {
+  result: SolveResult | null;
+  status: SolveStatus;
+}
+
 interface Pending {
-  resolve: (result: SolveResult | null) => void;
+  resolve: (outcome: SolveOutcome) => void;
   reject: (err: unknown) => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -28,7 +33,7 @@ function ensureWorker(): Worker | null {
     pending.delete(msg.id);
     clearTimeout(slot.timer);
     if (msg.error) slot.reject(new Error(msg.error));
-    else slot.resolve(msg.result);
+    else slot.resolve({ result: msg.result, status: msg.status ?? (msg.result ? "solved" : "budget") });
   };
   worker.onerror = (event) => {
     const err = new Error(event.message || "solver worker crashed");
@@ -50,10 +55,23 @@ export function solveAsync(
   exit: ExitDef,
   options: SolveOptions = {}
 ): Promise<SolveResult | null> {
+  return solveAsyncDetailed(grid, blocks, exit, options).then((o) => o.result);
+}
+
+/** 同 solveAsync，但带回结束原因，供提示区分「无解」与「没搜完」。 */
+export function solveAsyncDetailed(
+  grid: Vec3,
+  blocks: readonly BlockDef[],
+  exit: ExitDef,
+  options: SolveOptions = {}
+): Promise<SolveOutcome> {
   const w = ensureWorker();
   if (!w) {
     return new Promise((resolve) => {
-      setTimeout(() => resolve(solve(grid, blocks, exit, options)), 0);
+      setTimeout(() => {
+        const result = solve(grid, blocks, exit, options);
+        resolve({ result, status: result ? "solved" : getLastSolveStatus() });
+      }, 0);
     });
   }
 

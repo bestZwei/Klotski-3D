@@ -25,12 +25,47 @@ let ASTAR_G_COST = new Uint16Array(0);
 let ASTAR_MOVE_BLK = new Uint8Array(0);
 let ASTAR_MOVE_DIR = new Uint8Array(0);
 let ASTAR_MOVE_STEP = new Uint8Array(0);
-const ASTAR_OCC_GRID = new Uint8Array(64);
-const ASTAR_SETTLE_OCC = new Uint8Array(64);
 const ASTAR_SORT_ORDER = new Uint8Array(MAX_SOLVER_BLOCKS);
+
+/**
+ * 占位网格（每格记「哪个块占了它」）的容量。
+ *
+ * 原来是写死的 64 字节，正好等于 4×4×4；内置关卡最大 5×4×3=60 勉强够用，
+ * 但盘面一旦超过 64 格，越界写会被 Uint8Array 静默丢弃、越界读返回 undefined，
+ * 碰撞检测直接把所有方向判成「堵住」——求解器返回「无解」而不报错。
+ * 现在按盘面体积动态扩容，这个坑彻底消失。
+ */
+let occCapacity = 0;
+let ASTAR_OCC_GRID = new Uint8Array(0);
+let ASTAR_SETTLE_OCC = new Uint8Array(0);
+
+function ensureOccGrid(size: number): void {
+  if (size <= occCapacity) return;
+  occCapacity = size;
+  ASTAR_OCC_GRID = new Uint8Array(occCapacity);
+  ASTAR_SETTLE_OCC = new Uint8Array(occCapacity);
+}
 
 let cachedSolKey = "";
 let cachedSolResult: SolveResult | null = null;
+let cachedSolStatus: SolveStatus = "budget";
+
+/**
+ * 上一次求解为什么结束。
+ *
+ * `null` 有两种完全不同的含义，UI 必须分开说：
+ * - `exhausted`：BFS/A* 把可达状态全展开完了，这个局面**真的无解**，
+ *   提示玩家「撤销几步」才是有效建议；
+ * - `budget`：撞到状态数/墙钟上限，只是**没搜完**，可以再试或撤销。
+ * 之前两者都当成「搜索太深」，无解局面会让玩家反复试错。
+ */
+export type SolveStatus = "solved" | "exhausted" | "budget";
+
+let lastSolveStatus: SolveStatus = "budget";
+
+export function getLastSolveStatus(): SolveStatus {
+  return lastSolveStatus;
+}
 
 function ensurePools(states: number, blocks: number): number {
   const cap = Math.max(1, Math.min(states, MAX_POOL_STATES));
@@ -74,6 +109,7 @@ export function solve(
   options: SolveOptions = {}
 ): SolveResult | null {
   const n = blocksState.length;
+  lastSolveStatus = "budget";
   if (n === 0 || n > MAX_SOLVER_BLOCKS) return null;
 
   const maxStates = options.maxStates ?? DEFAULT_MAX_STATES;
@@ -98,10 +134,13 @@ export function solve(
   // 预算参数必须进缓存键：短预算超时缓存 null，长预算调用若命中会误判无解。
   const cacheTag = `${isGravity ? "G" : "C"}_${levelId}_${startKey.toString(36)}_${stateCap}_${timeBudgetMs}_${noDeadline ? 1 : 0}_${bfsOnly ? 1 : 0}_${astarOnly ? 1 : 0}`;
   if (levelId !== "tmp" && cacheTag === cachedSolKey) {
+    lastSolveStatus = cachedSolStatus;
     return cachedSolResult;
   }
 
   const [GX, GY, GZ] = gridSize;
+  if (GX <= 0 || GY <= 0 || GZ <= 0) return null;
+  ensureOccGrid(GX * GY * GZ);
   const DIRS: readonly Vec3[] = isGravity ? DIRS_4 : DIRS_6;
   const maxSlideSteps = isGravity ? 1 : Math.max(GX, GY, GZ) - 1;
 
@@ -175,9 +214,11 @@ export function solve(
     ASTAR_POS_POOL[coreIdx * 3 + 2] === ez
   ) {
     const emptyRes: SolveResult = { moves: [], exact: true };
+    lastSolveStatus = "solved";
     if (levelId !== "tmp") {
       cachedSolKey = cacheTag;
       cachedSolResult = emptyRes;
+      cachedSolStatus = "solved";
     }
     return emptyRes;
   }
@@ -340,19 +381,24 @@ export function solve(
       if (!noDeadline && (head & 255) === 0 && performance.now() > bfsDeadline) break;
       const foundPath = expandNeighbors(head++, bfsStateRef, bfsCap, bfsVisited, null);
       if (foundPath) {
+        lastSolveStatus = "solved";
         const res: SolveResult = { moves: foundPath, exact: true };
         if (levelId !== "tmp") {
           cachedSolKey = cacheTag;
           cachedSolResult = res;
+          cachedSolStatus = "solved";
         }
         return res;
       }
     }
 
     if (bfsOnly) {
+      // 队列自然排空 = 可达状态全展开过，这个局面确实无解；否则只是撞到预算。
+      lastSolveStatus = head >= bfsStateRef.val ? "exhausted" : "budget";
       if (levelId !== "tmp") {
         cachedSolKey = cacheTag;
         cachedSolResult = null;
+        cachedSolStatus = lastSolveStatus;
       }
       return null;
     }
@@ -452,18 +498,34 @@ export function solve(
     );
 
     if (foundPath) {
+      lastSolveStatus = "solved";
       const res: SolveResult = { moves: foundPath, exact: false };
       if (levelId !== "tmp") {
         cachedSolKey = cacheTag;
         cachedSolResult = res;
+        cachedSolStatus = "solved";
       }
       return res;
     }
   }
 
+  // 堆被抽空 = 所有可达状态都展开过，目标不可达；否则是撞到状态上限。
+  lastSolveStatus = heapLen === 0 ? "exhausted" : "budget";
   if (levelId !== "tmp") {
     cachedSolKey = cacheTag;
     cachedSolResult = null;
+    cachedSolStatus = lastSolveStatus;
   }
   return null;
+}
+
+/** 带结束原因的求解：提示功能靠它区分「无解」与「没搜完」。 */
+export function solveDetailed(
+  gridSize: Vec3,
+  blocksState: readonly BlockDef[],
+  exitDef: ExitDef,
+  options: SolveOptions = {}
+): { result: SolveResult | null; status: SolveStatus } {
+  const result = solve(gridSize, blocksState, exitDef, options);
+  return { result, status: result ? "solved" : lastSolveStatus };
 }

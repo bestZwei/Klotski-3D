@@ -1,4 +1,4 @@
-import { solve } from "../core/solver";
+import { solveDetailed } from "../core/solver";
 import type { SolveRequest, SolveResponse } from "./protocol";
 
 interface WorkerScope {
@@ -13,9 +13,12 @@ ctx.onmessage = (event: MessageEvent<SolveRequest>) => {
   if (!req || req.type !== "solve") return;
   const started = performance.now();
   let result: SolveResponse["result"] = null;
+  let status: SolveResponse["status"];
   let error: string | undefined;
   try {
-    result = solve(req.grid, req.blocks, req.exit, req.options);
+    const solved = solveDetailed(req.grid, req.blocks, req.exit, req.options);
+    result = solved.result;
+    status = solved.status;
   } catch (err) {
     error = String(err);
     console.error("[solver.worker] solve failed", err);
@@ -24,6 +27,7 @@ ctx.onmessage = (event: MessageEvent<SolveRequest>) => {
     type: "solved",
     id: req.id,
     result,
+    status,
     elapsedMs: Math.round(performance.now() - started),
     error
   });
