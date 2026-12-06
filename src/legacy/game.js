@@ -17,6 +17,7 @@ import {
 } from "../ui/geometry";
 import { STORAGE_KEY_PREFIX, safeGet, safeSet } from "../ui/storage";
 import { computeStars, formatTime } from "../ui/scoring";
+import { nextRayBlockId } from "../ui/selection";
 import { matchTutorialProgress } from "../ui/tutorial";
 import { I18N } from "../ui/i18n";
 import { TactileAudio } from "../ui/audio";
@@ -191,6 +192,8 @@ const THREE = { ...ThreeModule, OrbitControls };
       const pointer = new THREE.Vector2();
       const activePointers = new Set();
       let dragState = null;
+      let longPressTimer = null;
+      let pendingGhostTap = null;
 
       const isGravityMode = () => gameMode === "gravity";
       const getLevelPool = () => (isGravityMode() ? GRAVITY_LEVELS : CLASSIC_LEVELS);
@@ -805,6 +808,13 @@ const THREE = { ...ThreeModule, OrbitControls };
         btnRand.setAttribute("aria-label", dict.ariaRandomBtn);
         document.getElementById("txt-random").textContent = dict.randomBtn;
 
+        const prevBlockBtn = document.getElementById("qb-prev-block");
+        const nextBlockBtn = document.getElementById("qb-next-block");
+        prevBlockBtn.setAttribute("aria-label", dict.selectPrev);
+        prevBlockBtn.title = dict.selectPrev;
+        nextBlockBtn.setAttribute("aria-label", dict.selectNext);
+        nextBlockBtn.title = dict.selectNext;
+
         document.getElementById("lbl-moves").textContent = dict.lblMoves;
         document.getElementById("lbl-best").textContent = dict.lblBest;
         document.getElementById("lbl-time").textContent = dict.lblTime;
@@ -1359,6 +1369,12 @@ const THREE = { ...ThreeModule, OrbitControls };
           );
         });
 
+        // 底栏常驻显示当前选中块，便于确认循环/穿透选择的结果。
+        const blockNameEl = document.getElementById("qb-block-name");
+        if (blockNameEl) {
+          blockNameEl.textContent = selectedId ? t().selectedShort(getBlockDisplayName(selectedId)) : t().noSelection;
+        }
+
         if (!focusBlock || isWinning) return;
 
         drawSpatialProjections(focusBlock);
@@ -1495,11 +1511,53 @@ const THREE = { ...ThreeModule, OrbitControls };
         return new THREE.Vector2((p.x + 1) * window.innerWidth / 2, (-p.y + 1) * window.innerHeight / 2);
       }
 
-      function getHitBlock() {
+      /** 射线命中的块，按离相机由近到远排列（不过滤，保留卡死块的提示行为）。 */
+      function getRayHitBlocks() {
         raycaster.setFromCamera(pointer, camera);
         const meshes = blocks.filter(b => b.mesh.material.opacity > 0.15).map(b => b.mesh);
         const hits = raycaster.intersectObjects(meshes, false);
-        return hits.length ? blocks.find(b => b.id === hits[0].object.userData.blockId) : null;
+        const seen = new Set();
+        const result = [];
+        for (const h of hits) {
+          const blk = blocks.find(b => b.id === h.object.userData.blockId);
+          if (!blk || seen.has(blk.id)) continue;
+          seen.add(blk.id);
+          result.push(blk);
+        }
+        return result;
+      }
+
+      function getHitBlock() {
+        return getRayHitBlocks()[0] || null;
+      }
+
+      /**
+       * 穿透选择：点同一个屏幕位置，沿射线从外壳往内部逐块切换。
+       * 命中列表按距离排序，这里只留下能移动的块，避免切到走不动的死块。
+       * 纯列表逻辑在 ui/selection.ts 单测。
+       */
+      function cycleDepthSelection() {
+        const hits = getRayHitBlocks().filter(b => getValidDirections(b).length > 0);
+        const ids = hits.map(b => b.id);
+        const id = nextRayBlockId(ids, selectedId);
+        if (!id) return false;
+        selectedId = id;
+        hoveredId = null;
+        hintMove = null;
+        refreshVisualGuides();
+        const name = getBlockDisplayName(id);
+        const index = ids.indexOf(id) + 1;
+        showToast(ids.length > 1 ? t().selectedDepth(name, index, ids.length) : t().selectedBlock(name), 1800);
+        return true;
+      }
+
+      function runGhostAction(act) {
+        if (targetExplodeFactor > 0.01) setExplodeFactor(0);
+        const blk = blocks.find(b => b.id === act.blockId);
+        if (!blk) return;
+        executeMove(blk, act.dir, act.steps || 1);
+        selectedId = blk.id;
+        refreshVisualGuides();
       }
 
       function getHitGhost() {
@@ -1529,6 +1587,9 @@ const THREE = { ...ThreeModule, OrbitControls };
       renderer.domElement.addEventListener("pointerdown", (e) => {
         activePointers.add(e.pointerId);
         if (activePointers.size > 1) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+          pendingGhostTap = null;
           if (dragState) {
             dragState.block.dragOffset.set(0, 0, 0);
             dragState = null;
@@ -1541,14 +1602,29 @@ const THREE = { ...ThreeModule, OrbitControls };
         closeSettingsPanel();
         updatePointer(e);
 
+        // Alt + 点击：沿射线由外到内循环选中被挡住的块。
+        // 放在落点判定之前，避免误把这次点击当成「点虚影移动」。
+        if (e.altKey && cycleDepthSelection()) return;
+
         const ghostAct = getHitGhost();
         if (ghostAct) {
-          if (targetExplodeFactor > 0.01) setExplodeFactor(0);
-          const blk = blocks.find(b => b.id === ghostAct.blockId);
-          if (blk) {
-            executeMove(blk, ghostAct.dir, ghostAct.steps || 1);
-            selectedId = blk.id;
-            refreshVisualGuides();
+          if (e.pointerType === "touch") {
+            // 触屏要能区分「轻点落点」和「长按穿透」：按下先不执行，
+            // 抬起才走；长按 450ms 则取消这次移动，改为沿射线切块。
+            pendingGhostTap = {
+              act: ghostAct,
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              startY: e.clientY
+            };
+            clearTimeout(longPressTimer);
+            longPressTimer = setTimeout(() => {
+              longPressTimer = null;
+              pendingGhostTap = null;
+              cycleDepthSelection();
+            }, 450);
+          } else {
+            runGhostAction(ghostAct);
           }
           return;
         }
@@ -1581,6 +1657,27 @@ const THREE = { ...ThreeModule, OrbitControls };
             lastDirKey: null,
             lastBucket: -1
           };
+
+          // 触屏长按 = Alt 点击：没有键盘也能穿透选到内部块。
+          // 手指一旦移动就取消长按，正常拖拽优先。
+          if (e.pointerType === "touch") {
+            const pressedId = e.pointerId;
+            const pressX = e.clientX;
+            const pressY = e.clientY;
+            clearTimeout(longPressTimer);
+            longPressTimer = setTimeout(() => {
+              longPressTimer = null;
+              if (!dragState || dragState.pointerId !== pressedId || dragState.moved) return;
+              dragState.block.dragOffset.set(0, 0, 0);
+              dragState = null;
+              controls.enabled = true;
+              if (renderer.domElement.hasPointerCapture && renderer.domElement.hasPointerCapture(pressedId)) {
+                try { renderer.domElement.releasePointerCapture(pressedId); } catch (_) {}
+              }
+              updatePointer({ clientX: pressX, clientY: pressY });
+              cycleDepthSelection();
+            }, 450);
+          }
           refreshVisualGuides();
         } else {
           selectedId = null;
@@ -1592,11 +1689,22 @@ const THREE = { ...ThreeModule, OrbitControls };
         if (isWinning) return;
         updatePointer(e);
 
+        if (pendingGhostTap && e.pointerId === pendingGhostTap.pointerId) {
+          const moved = Math.hypot(e.clientX - pendingGhostTap.startX, e.clientY - pendingGhostTap.startY);
+          if (moved >= 6) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+            pendingGhostTap = null;
+          }
+        }
+
         if (dragState && e.pointerId === dragState.pointerId) {
           const dx = e.clientX - dragState.startX;
           const dy = e.clientY - dragState.startY;
           const dist = Math.hypot(dx, dy);
           if (dist < 6 && !dragState.moved) return;
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
           dragState.moved = true;
 
           const originWorld = gridToWorld(dragState.block.pos, dragState.block.size);
@@ -1700,8 +1808,16 @@ const THREE = { ...ThreeModule, OrbitControls };
 
       function onPointerUp(e) {
         activePointers.delete(e.pointerId);
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
         if (renderer.domElement.hasPointerCapture && renderer.domElement.hasPointerCapture(e.pointerId)) {
           try { renderer.domElement.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+        if (pendingGhostTap && e.pointerId === pendingGhostTap.pointerId) {
+          const act = pendingGhostTap.act;
+          pendingGhostTap = null;
+          if (e.type !== "pointercancel") runGhostAction(act);
+          return;
         }
         if (!dragState || e.pointerId !== dragState.pointerId) return;
         const { block, moved, activeDir, targetSteps } = dragState;
@@ -1980,6 +2096,10 @@ const THREE = { ...ThreeModule, OrbitControls };
 
       // 随机新局
       qbRandom.addEventListener("click", () => document.getElementById("btn-random").click());
+
+      // 循环选中：内部块被挡住时，用它或长按/Alt+点击切到目标块
+      document.getElementById("qb-prev-block").addEventListener("click", () => cycleSelectedBlock(-1));
+      document.getElementById("qb-next-block").addEventListener("click", () => cycleSelectedBlock(1));
 
       // 视角预设
       qbViews.forEach(btn => {

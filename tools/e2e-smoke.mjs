@@ -43,6 +43,14 @@ try {
   await page.goto(url, { waitUntil: "load" });
   await page.waitForTimeout(1200);
 
+  // 循环选块按钮：内部块被遮挡时，这是触屏也能用的选中入口
+  const beforeSelect = (await page.textContent("#qb-block-name")) || "";
+  await page.click("#qb-next-block");
+  await page.waitForTimeout(160);
+  const afterSelect = (await page.textContent("#qb-block-name")) || "";
+  if (!afterSelect || beforeSelect === afterSelect)
+    errors.push("block cycle button did not change selection");
+
   await page.click("#btn-settings");
   await page.waitForTimeout(300);
 

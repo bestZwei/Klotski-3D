@@ -311,7 +311,8 @@ gravity 三档实测：easy par 4–7（均值 5.5，空位 49%）、medium 9–
 ### 6.3 拆解视图与提示
 
 - `getExplodedWorldPos` / `updateBoardExplodeTransform`（game.js:348、352）：按拆解系数 `factor` 对棋盘做 XZ 缩放与 Y 拉伸，出口门框跟随出口格的新位置。
-- 提示按钮调用 `solveAsync`，把第一步高亮为落点；请求期间记录 `levelId` 与 `moveCount`，返回后校验，避免关卡/步数已变时写入过期提示。
+- 提示按钮调用 `solveAsyncDetailed`，把第一步高亮为落点；请求期间记录 `levelId` 与 `moveCount`，返回后校验，避免关卡/步数已变时写入过期提示。
+- **内部块选中**：射线默认只取最近命中，密盘面上内部块会被外壳挡住。现在底栏 `‹ / ›`（与 `[` / `]` 共用 `cycleSelectedBlock`）可循环可移动块；`Alt + 点击` 或触屏长按同一位置会沿射线由外到内逐块切换（`nextRayBlockId` 纯函数 + 单测）。触屏点绿色落点改为**抬起时执行**，长按则取消移动、切换选中，避免长按时误走一步。
 
 ---
 
